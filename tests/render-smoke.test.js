@@ -31,11 +31,12 @@ function wire(ctx){
   Object.assign(config,{owner:'test-user',base:'https://example.org',token:'test-key',bridge:true});
   callLog=[];
   stallNext=false;
+  layoutNext=null;
   ha=async(path,data)=>{
     callLog.push({path,data});
     if(path.startsWith('/api/camera/status'))return {needs_restart:!!stallNext,phase:'video segments served'};
     if(path.startsWith('/api/studio_panel_lab/'))throw new Error('ha() paths must not repeat the studio_panel_lab prefix: '+path);
-    if(path.startsWith('/api/display/lab'))return {page:0,layout:${JSON.stringify(LAYOUT)},playback_targets:{media:'media_player.test'}};
+    if(path.startsWith('/api/display/lab'))return {page:0,layout:(layoutNext||${JSON.stringify(LAYOUT)}),playback_targets:{media:'media_player.test'}};
     if(path.startsWith('/api/states/sensor.'))return {state:'42',attributes:{unit_of_measurement:'%'}};
     if(path.startsWith('/api/states/climate.'))return {state:'heat',attributes:{current_temperature:19,temperature:25,hvac_modes:['heat','off'],min_temp:5,max_temp:35}};
     if(path.startsWith('/api/states/light.'))return {state:'on',attributes:{brightness:128,rgb_color:[255,120,0],supported_color_modes:['rgb','color_temp'],color_temp_kelvin:3000}};
@@ -117,6 +118,17 @@ function envelope(request,panel){
  assert.ok(!JSON.stringify(untouched).includes('PlayMedia'),
    'a healthy stream must NOT be restarted (that is what froze the picture)');
  console.log('  a healthy stream is left alone');
+
+ // 7. camera-first layout: the camera takes the main column and the controls render beside it
+ //    without sliders (they would be unusably narrow in that column).
+ ctx.layoutNext=Object.assign({},JSON.parse(JSON.stringify(LAYOUT)),{camera_primary:true});
+ const primary=await ctx.exports.handler(envelope({type:'LaunchRequest'}));
+ const pd=JSON.stringify(primary.response.directives[0].document);
+ assert.ok(pd.includes('x16Preview'),'camera-first layout should still render the camera tile');
+ assert.ok(pd.includes('lightPower-0'),'camera-first layout should render its controls');
+ assert.ok(!pd.includes('brightness-0'),'camera-first controls should not render sliders');
+ console.log('  camera-first layout renders the camera as the main column, controls without sliders');
+ ctx.layoutNext=null;
 
  console.log('Passed full-layout render and interaction smoke checks.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1188,6 +1188,7 @@ async def async_setup(hass, config):
             vol.Optional("spotify_player"): vol.Any(None, cv.entity_id),
             vol.Optional("spotify_connect_name"): vol.All(str, vol.Length(max=128)),
             vol.Optional("volume_player"): vol.Any(None, cv.entity_id),
+            vol.Optional("camera_primary", default=False): cv.boolean,
             vol.Optional("cameras", default=list): [vol.Schema({
                 vol.Required("entity_id"): cv.entity_id,
                 vol.Required("label"): str,
@@ -1253,7 +1254,7 @@ async def async_setup(hass, config):
             return
         current = layouts.get(sensor)
         if current is None:
-            current = {"controls": [], "scripts": [], "camera": None, "cameras": [], "stats": [], "pages": list(PAGE_SLOTS)}
+            current = {"controls": [], "scripts": [], "camera": None, "cameras": [], "camera_primary": False, "stats": [], "pages": list(PAGE_SLOTS)}
         quick = [
             {**slot, "lock_permissions": panel_view.quick_lock_permissions(slot)}
             if slot["entity_id"].startswith("lock.") else slot

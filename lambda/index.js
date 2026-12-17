@@ -417,7 +417,10 @@ function lightRow(state, index, level, gap) {
   }
   const cover=slot.entity_id?.startsWith('cover.');
   const isSwitch=slot.entity_id?.startsWith('switch.');
-  const hasSlider=!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
+  // In camera-first mode the controls live in a narrow column, where a card plus slider would leave
+  // the card about a tenth of the screen - so they render as full-width cards instead (tap to
+  // toggle, long-press for the pop-over), which is also how the reference dashboard looks.
+  const hasSlider=!state.layout?.camera_primary&&!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
   const on=level>0;
   const stateText=isSwitch?(on?'On':'Off'):(cover?(on?Math.round(level)+'%':'Closed'):(on?Math.round(level)+'%':'Off'));
   const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
@@ -507,6 +510,26 @@ function room(state, demo, gap) {
         {width:0,grow:1,spacing:gap}),
       volumeTrack
     ],{width:'100%',height:0,grow:1,spacing:gap});
+  const cameraPrimary=Boolean(state.layout?.camera_primary);
+  // The camera tile, shared by both arrangements. In camera-first mode it fills the main column.
+  const cameraTile = showMedia => ({type:'TouchWrapper',
+    ...(cameraPrimary?{height:'100%'}:showMedia?{height:'25%'}:{height:0,grow:1}),
+    width:'100%',spacing:4,
+    onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
+    accessibilityLabel:'Open camera',item:frame(container([
+      ...(!demo&&state.cameraUrl&&!(state.layout&&state.page===4)?[{type:'Video',id:'x16Preview',source:[{url:state.cameraUrl}],
+        position:'absolute',left:0,top:0,width:'100%',height:'100%',
+        autoplay:[0,3].includes(state.page)&&!state.cameraPlay,audioTrack:camMuted(state)?'none':'foreground',scale:state.layout?.camera_fill_preview?'best-fill':'best-fit',
+        onPlay:[setValue('x16PreviewPoster','display','none')],
+        onTrackFail:[setValue('x16PreviewPoster','display','normal'),
+          {...send('cameraPreviewReturn'),delay:5000,sequencer:'cameraPreviewRetry'}]}]:[]),
+      // If we have a stream URL the video is what we want on screen. Without this the poster
+      // (a still snapshot) sits ON TOP of the video after every re-render and only gets hidden
+      // by the video's onPlay - which never fires again, so the tile looks frozen.
+      container([camera?picture(camera,{scale:state.layout?.camera_fill_preview?'best-fill':'best-fit'}):center('Camera')],{id:'x16PreviewPoster',
+        position:'absolute',left:0,top:0,width:'100%',height:'100%',
+        display:(!demo&&state.cameraUrl)?'none':'normal'})
+    ],{width:'100%',height:'100%'}),c.card,{width:'100%',height:'100%'})});
   const strip=statsStrip(state,gap);
   const camList=(state.layout?.cameras||[]).filter(item=>item?.entity_id);
   const activeCam=Number.isInteger(state.cameraIndex)?state.cameraIndex:0;
@@ -514,6 +537,14 @@ function room(state, demo, gap) {
     button(item.label||item.entity_id.split('.',2)[1],send('cameraSelect',index),
       index===activeCam?c.gold:c.purple,{id:'camSel-'+index,grow:1,height:'100%',labelSize:13})
   ),{width:'100%',height:'8%',spacing:gap}):null;
+  if(cameraPrimary)return row([
+    container([cameraTile(showMedia)],{width:'62%',height:'100%',paddingRight:24}),
+    container([
+      ...(strip?[strip]:[]),
+      ...(camRow?[camRow]:[]),
+      container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),{width:'100%',height:0,grow:1,spacing:gap})
+    ],{width:'36%',height:'100%',spacing:gap})
+  ],{width:'100%',height:'100%'});
   return row([
     container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),{width:'51%',height:'100%',paddingRight:32}),
     container([
@@ -526,21 +557,7 @@ function room(state, demo, gap) {
           disabled:!action,grow:1,height:'100%',spacing:index?4:0,labelSize:13
         });
       }),{width:'100%',height:'10%'})]:[]),
-      ...(!state.layout||state.layout.camera?[{type:'TouchWrapper',...(showMedia?{height:'25%'}:{height:0,grow:1}),width:'100%',spacing:4,onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
-        accessibilityLabel:'Open camera',item:frame(container([
-          ...(!demo&&state.cameraUrl&&!(state.layout&&state.page===4)?[{type:'Video',id:'x16Preview',source:[{url:state.cameraUrl}],
-            position:'absolute',left:0,top:0,width:'100%',height:'100%',
-            autoplay:[0,3].includes(state.page)&&!state.cameraPlay,audioTrack:camMuted(state)?'none':'foreground',scale:state.layout?.camera_fill_preview?'best-fill':'best-fit',
-            onPlay:[setValue('x16PreviewPoster','display','none')],
-            onTrackFail:[setValue('x16PreviewPoster','display','normal'),
-              {...send('cameraPreviewReturn'),delay:5000,sequencer:'cameraPreviewRetry'}]}]:[]),
-          // If we have a stream URL the video is what we want on screen. Without this the poster
-          // (a still snapshot) sits ON TOP of the video after every re-render and only gets hidden
-          // by the video's onPlay - which never fires again, so the tile looks frozen.
-          container([camera?picture(camera,{scale:state.layout?.camera_fill_preview?'best-fill':'best-fit'}):center('Camera')],{id:'x16PreviewPoster',
-            position:'absolute',left:0,top:0,width:'100%',height:'100%',
-            display:(!demo&&state.cameraUrl)?'none':'normal'})
-        ],{width:'100%',height:'100%'}),c.card,{width:'100%',height:'100%'})}]:[]),
+      ...(!state.layout||state.layout.camera?[cameraTile(showMedia)]:[]),
       ...(camRow?[camRow]:[]),
       ...(showMedia?[artworkPanel,
       row([transportIcon(true,{id:'roomPrev',width:'32%',height:'100%'}),button(playbackLabel(state),send('transport','media_play_pause',apl('buttonPlaying')),apl("buttonPlaying ? '#ffcc00' : '#2f2f34'"),{id:'roomTransport',bind:[{name:'buttonPlaying',type:'boolean',value:isTransportPlaying(state)===true}],width:'32%',height:'100%',spacing:4}),transportIcon(false,{id:'roomNext',width:'32%',height:'100%',spacing:4})],{width:'100%',height:'9%',spacing:gap})]:[])

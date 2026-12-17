@@ -512,6 +512,10 @@ class StudioPanelLabManager extends HTMLElement {
           <label><input type="checkbox" name="camera_fill_preview"${layout.camera_fill_preview?' checked':''}> Fill preview</label>
           <label><input type="checkbox" name="camera_muted"${layout.camera_muted!==false?' checked':''}> Mute camera audio</label>
         </div>
+        <h2>Camera layout</h2>
+        <label><input type="checkbox" id="camera_primary" ${layout.camera_primary?'checked':''}> Camera-first layout</label>
+        <p>Give the camera the main column and stack the controls beside it - for a display used as a
+        permanent room viewer.</p>
         <h2>Cameras</h2>
         <p>List more than one camera to get a switcher row on the display.</p>
         ${slots('cameras',['camera'],3)}
@@ -618,6 +622,7 @@ class StudioPanelLabManager extends HTMLElement {
             camera_muted:fields.querySelector('[name=camera_muted]').checked,
             stats:readSlots('stats'),
             cameras:readSlots('cameras'),
+            camera_primary:document.getElementById('camera_primary').checked,
             pages:selectedPages,
           }});
           status.textContent = 'Saved. Choose Reopen on this Echo to apply the layout.';
