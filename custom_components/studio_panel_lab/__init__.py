@@ -195,9 +195,13 @@ class CameraRendition:
                     raise web.HTTPBadGateway() from exc
                 self.directory = await self.hass.async_add_executor_job(TemporaryDirectory, None, "studio-panel-x16-")
                 self.phase = "starting encoder"
-                # Carry the camera's real audio so the panel has something to unmute; fall back to a
-                # silent track for sources that have no audio at all.
-                has_audio = await self.source_has_audio(source, scheme)
+                # Real camera audio is DISABLED: carrying it made the Echo's player stall to roughly
+                # one frame per 30s, while the same stream with the silent filler played perfectly for
+                # hours. The 8kHz G.711 audio arrives with its own timestamps and muxing it against
+                # the video yields PTS the player cannot sync. Flip this back on once the audio
+                # timing is handled properly (aresample/vsync); the probe below is kept for that.
+                CARRY_CAMERA_AUDIO = False
+                has_audio = CARRY_CAMERA_AUDIO and await self.source_has_audio(source, scheme)
                 audio_input = () if has_audio else ("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono")
                 audio_map = ("-map", "0:a:0") if has_audio else ("-map", "1:a:0")
                 try:
