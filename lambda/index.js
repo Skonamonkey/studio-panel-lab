@@ -436,18 +436,19 @@ function lightRow(state, index, level, gap) {
   const singlePage=pageOrder(state).length===1;
   const cover=slot?.entity_id?.startsWith('cover.');
   const isSwitch=slot?.entity_id?.startsWith('switch.');
-  // In camera-first mode the controls live in a narrow column, where a card plus slider would leave
-  // the card about a tenth of the screen - so they render as full-width cards instead (tap to
-  // toggle, long-press for the pop-over), which is also how the reference dashboard looks.
-  const hasSlider=!state.layout?.camera_primary&&!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
+  const cameraFirst=Boolean(state.layout?.camera_primary);
+  const hasSlider=!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
   if(slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
     const colour=climateColour(info);
     const onState=!(info.state==='off'||info.action==='off');
     const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
       state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
-      colour,command:send('power',index),width:hasSlider?'29%':'100%',on:onState,...popOver});
+      colour,command:send('power',index),width:(hasSlider&&!cameraFirst)?'29%':'100%',on:onState,...popOver});
     if(!hasSlider)return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
+    if(cameraFirst)return container([card,
+      container([brightnessTrack(index,level,gap,'climateTarget',slot.label,singlePage,colour)],{width:'100%',height:0,grow:1})
+    ],{width:'100%',height:0,grow:1,spacing:4});
     return row([card,
       frame({type:'Container'},'#080709',{width:'1.6%',height:'100%',borderRadius:0}),
       container([brightnessTrack(index,level,gap,'climateTarget',slot.label,singlePage,colour)],{width:'69.4%',height:'100%'})
@@ -455,9 +456,15 @@ function lightRow(state, index, level, gap) {
   }
   const on=level>0;
   const stateText=isSwitch?(on?'On':'Off'):(cover?(on?Math.round(level)+'%':'Closed'):(on?Math.round(level)+'%':'Off'));
+  const sliderColour=on?(state.lightHex?.[index]||c.gold):c.card;
   const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
-    colour:on?(state.lightHex?.[index]||c.gold):c.card,command:send('power',index),on,
-    width:hasSlider?'29%':'100%',...(!isSwitch?popOver:{})});
+    colour:sliderColour,command:send('power',index),on,
+    width:(hasSlider&&!cameraFirst)?'29%':'100%',...(!isSwitch?popOver:{})});
+  if(cameraFirst)return container([
+    label,
+    ...(hasSlider?[container([brightnessTrack(index,level,gap,cover?'coverPosition':'brightness',slot.label,singlePage,state.lightHex?.[index])],
+      {width:'100%',height:0,grow:1})]:[])
+  ],{width:'100%',height:0,grow:1,spacing:4});
   return row([
     label,
     ...(hasSlider?[
@@ -1442,6 +1449,9 @@ exports.handler=async envelope=>{
   const interfaces=envelope.context.System.device.supportedInterfaces;
   state.deviceQuery=displayEndpoint.includes('?')?displayEndpoint.slice(displayEndpoint.indexOf('?')):'';
   state.nativeVideo=Object.prototype.hasOwnProperty.call(interfaces,'VideoApp');
+  // Loaded here because the IntentRequest branch below only runs for direct intents - a normal
+  // launch skipped it entirely, so the sparkline never had data.
+  if(!demo&&config.bridge&&state.layout&&!state.history)await loadHistory(state).catch(()=>false);
   // A direct page/camera intent can start a new session without a LaunchRequest.
   // Hydrate its controls before rendering, especially cover position capabilities.
   if(request.type==='IntentRequest' && !state.layout && !demo && config.bridge){
@@ -1726,6 +1736,8 @@ exports.handler=async envelope=>{
   }
   if(args[0]==='artworkTick'&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
     if(!demo&&config.bridge){
+      // Before any early return below, otherwise a tick that applies a layout never reaches it.
+      if(!state.history)await loadHistory(state).catch(()=>false);
       const visibility=['foreground','background','hidden'].includes(args[1])?args[1]:'foreground';
       const page=pageFromEvent(request,state);
       const hadPhotoSources=Boolean(state.photoSources?.length);
@@ -1784,7 +1796,6 @@ exports.handler=async envelope=>{
         }
       }
       const commands=[setValue('lab-clock','text',clockText())];
-      if(page===0&&!state.history)await loadHistory(state).catch(()=>false);
       commands.push(...await refreshStats(state));
       if(pageOrder(state).includes(0))commands.push(...speakerCommands(state),...quickCommands(state));
       // A Show whose screen goes to ambient/off pauses its video player; after 35s with no
