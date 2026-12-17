@@ -586,7 +586,8 @@ class PanelView(HomeAssistantView):
         if action is None and kind == "quick" and name == "status":
             return self.json(self.quick_status(layout))
         controls = {item["entity_id"] for item in layout["controls"]} if layout else set()
-        if action is None and kind == "states" and (name in controls or name in self.readable or name == media_target):
+        stats = {item["entity_id"] for item in layout.get("stats", [])} if layout else set()
+        if action is None and kind == "states" and (name in controls or name in stats or name in self.readable or name == media_target):
             state = self.hass.states.get(name)
             if state is None:
                 raise web.HTTPNotFound()

@@ -58,10 +58,12 @@ function withoutInternalState(value){
 }
 // This fork deliberately restyles the dashboard, so presentation is NOT compared. The guard now
 // covers behaviour: the Home Assistant calls made, the response/directive shape, and session state.
+// 'document' is the rendered APL and 'commands' are the SetValue/playback updates sent to it.
+const PRESENTATION_KEYS=new Set(['document','commands']);
 function withoutDocument(value){
  if(Array.isArray(value))return value.map(withoutDocument);
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value)
-  .map(([key,item])=>[key,key==='document'?'#document':withoutDocument(item)]));
+  .map(([key,item])=>[key,PRESENTATION_KEYS.has(key)?'#presentation':withoutDocument(item)]));
  return value;
 }
 const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');

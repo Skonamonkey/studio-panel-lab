@@ -353,6 +353,27 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
   };
 }
 // Climate (heater/TRV) support: colour-coded by what the unit is actually doing.
+// Dark text on light card backgrounds, white on dark ones.
+const inkFor = hex => {
+  const h=String(hex||'').replace('#','');
+  if(h.length<6)return c.white;
+  const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+  return (0.299*r+0.587*g+0.114*b) > 150 ? c.ink : c.white;
+};
+// One card shape for every control: icon, name, then its state underneath.
+function controlCard({id,icon,label,state,colour,command,width='100%',gestures}){
+  const visual=id+'-surface', ink=inkFor(colour);
+  return {type:'TouchWrapper',...pressMotion(visual),accessibilityLabel:label,
+    onPress:Array.isArray(command)?command:[command],
+    ...(gestures?{gestures}:{}),
+    id,width,height:'100%',
+    item:frame(container([
+      row([{type:'VectorGraphic',source:icon,width:18,height:18},
+        t(safe(label),15,{id:id+'-label',grow:1,fontWeight:'bold',maxLines:1,color:ink})],{width:'100%',height:20,spacing:6}),
+      t(state,14,{id:id+'-state',color:ink,width:'100%',maxLines:1})
+    ],{width:'100%',height:'100%',justifyContent:'center',spacing:2,paddingLeft:9,paddingRight:9}),
+    colour,{id:visual,width:'100%',height:'100%',borderRadius:12})};
+}
 const climateColour = action => action==='heating' ? '#ff7043'
   : action==='cooling' ? '#4fa3ff'
   : action==='drying' ? '#ffcc00'
@@ -366,23 +387,23 @@ function climateInfo(result){
 }
 function lightRow(state, index, level, gap) {
   const slot=roomSlots(state)[index];
+  const popOver={gestures:[{type:'LongPress',onLongPressStart:openPalette(index)}]};
   if(slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
-    const now=Number.isFinite(Number(info.current))?Math.round(Number(info.current))+'°':'';
-    const card=button(safe(slot.label)+(now?'\n'+now:''),openPalette(index),climateColour(info.action),
-      {id:'lightPower-'+index,width:'100%',height:'100%',labelSize:16});
-    card.item.borderRadius=12;
+    const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
+      state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
+      colour:climateColour(info.action),command:send('power',index),...popOver});
     return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
   }
   const cover=slot.entity_id?.startsWith('cover.');
   const isSwitch=slot.entity_id?.startsWith('switch.');
   const hasSlider=!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
   const singlePage=pageOrder(state).length===1;
-  const colour=lightColours[index % lightColours.length];
-  const label=button(safe(slot.label),send('power',index),colour,{id:'lightPower-'+index,
-    width:hasSlider?'29%':'100%',height:'100%',
-    ...(!isSwitch?{gestures:[{type:'LongPress',onLongPressStart:openPalette(index)}]}:{})});
-  label.item.borderRadius=12;
+  const on=level>0;
+  const stateText=isSwitch?(on?'On':'Off'):(cover?(on?Math.round(level)+'%':'Closed'):(on?Math.round(level)+'%':'Off'));
+  const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
+    colour:on?(state.lightHex?.[index]||c.gold):c.card,command:send('power',index),
+    width:hasSlider?'29%':'100%',...(!isSwitch?popOver:{})});
   return row([
     label,
     ...(hasSlider?[
@@ -609,17 +630,14 @@ function palette(state,index) {
   const slot=roomSlots(state)[index];
   const singlePage=pageOrder(state).length===1;
   // Pop-over shell: dimmed backdrop with a centred card, so the page stays visible behind it.
-  const shell = items => ({type:'TouchWrapper',id:'palette-'+index,display:'none',position:'absolute',
-    top:0,left:0,width:'100%',height:'100%',
-    onPress:closePalette(index),
-    item:container([{type:'TouchWrapper',
-      onPress:[setValue('palette-'+index,'display','normal')],
-      item:frame(container([
-        row([t('',12,{grow:1}),button('Close',closePalette(index),c.purple,{id:'paletteClose-'+index,width:88,height:32,labelSize:14})],{width:'100%',height:34}),
-        ...items
-      ],{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:4,paddingBottom:8}),
-      c.card,{width:'72%',height:'92%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})}],
-      {width:'100%',height:'100%',justifyContent:'center',alignItems:'center',backgroundColor:'#99000000'})});
+  const shell = items => container([
+    frame(container([
+      row([t('',12,{grow:1}),button('Close',closePalette(index),c.purple,{id:'paletteClose-'+index,width:88,height:32,labelSize:14})],{width:'100%',height:34}),
+      ...items
+    ],{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:4,paddingBottom:8}),
+    c.card,{width:'74%',height:'94%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})
+  ],{id:'palette-'+index,display:'none',position:'absolute',top:0,left:0,width:'100%',height:'100%',
+     justifyContent:'center',alignItems:'center',backgroundColor:'#99000000'});
   if(slot.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
     const modes=(info.modes||[]).slice(0,4).map(mode=>
@@ -729,7 +747,9 @@ function view(state,demo,viewport) {
     }},
     graphics:Object.fromEntries([...macIcons.map((path,index)=>['macIcon'+index,path,'#101019']),
       ['trackPrevious','M5,5H8V19H5ZM19,5L9,12L19,19Z',c.purple],
-      ['trackNext','M16,5H19V19H16ZM5,5L15,12L5,19Z',c.purple]].map(([name,pathData,fill])=>[name,{
+      ['trackNext','M16,5H19V19H16ZM5,5L15,12L5,19Z',c.purple],
+      ['iconLight','M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z','#ffffff'],
+      ['iconHeat','M15,13V5A3,3 0 0,0 12,2A3,3 0 0,0 9,5V13A5,5 0 1,0 15,13M12,4A1,1 0 0,1 13,5V8H11V5A1,1 0 0,1 12,4Z','#ffffff']].map(([name,pathData,fill])=>[name,{
       type:'AVG',version:'1.0',width:24,height:24,items:[{type:'path',pathData,fill}]
     }])),
     mainTemplate:{parameters:['data'],items:[frame(container([
@@ -780,9 +800,12 @@ async function refreshLightMeters(state) {
     if (slots[index]?.entity_id?.startsWith('climate.')) {
       const info=climateInfo(result);
       (state.climate??=[])[index]=info;
-      const now=Number.isFinite(Number(info.current))?Math.round(Number(info.current))+'°':'';
-      commands.push(setValue('lightPower-'+index+'-label','text',safe(slots[index].label)+(now?'\n'+now:'')),
-        setValue('lightPower-'+index+'-surface','backgroundColor',climateColour(info.action)));
+      const colour=climateColour(info.action), ink=inkFor(colour);
+      commands.push(
+        setValue('lightPower-'+index+'-state','text',fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target)),
+        setValue('lightPower-'+index+'-surface','backgroundColor',colour),
+        setValue('lightPower-'+index+'-label','color',ink),
+        setValue('lightPower-'+index+'-state','color',ink));
       return previous[index];
     }
     if (!result || !['on', 'off'].includes(result.state) ||
@@ -796,6 +819,15 @@ async function refreshLightMeters(state) {
       commands.push(setValue('brightness-' + index, 'lightColour', hex),
         setValue('paletteBrightness-' + index, 'lightColour', hex));
     }
+    const entity=slots[index]?.entity_id||'';
+    const isSwitch=entity.startsWith('switch.'), isCover=entity.startsWith('cover.');
+    const cardColour=level>0?(hex||c.gold):c.card, ink=inkFor(cardColour);
+    commands.push(
+      setValue('lightPower-'+index+'-state','text',
+        isSwitch?(level>0?'On':'Off'):(isCover?(level>0?level+'%':'Closed'):(level>0?level+'%':'Off'))),
+      setValue('lightPower-'+index+'-surface','backgroundColor',cardColour),
+      setValue('lightPower-'+index+'-label','color',ink),
+      setValue('lightPower-'+index+'-state','color',ink));
     const pending = Date.now() - ((state.localLevelAt || [])[index] || 0) < 45000;
     if (pending && Math.abs(level - previous[index]) > 2) return previous[index];
     commands.push(setValue('brightness-' + index, 'brightness', level),
@@ -822,10 +854,10 @@ function statsStrip(state,gap){
   if(!slots.length)return null;
   return row(slots.map((slot,index)=>{
     const info=(state.stats||[])[index]||{};
-    return frame(container([
+    return container([
       t(safe(slot.label),11,{color:c.soft,width:'100%',maxLines:1,textAlign:'center'}),
-      t(info.text||'--',15,{id:'statValue-'+index,fontWeight:'bold',width:'100%',maxLines:1,textAlign:'center'})
-    ],{width:'100%',height:'100%',justifyContent:'center',spacing:1}),c.card,{grow:1,height:'100%',borderRadius:10});
+      t(info.text||'--',16,{id:'statValue-'+index,fontWeight:'bold',width:'100%',maxLines:1,textAlign:'center'})
+    ],{grow:1,height:'100%',justifyContent:'center',spacing:1});
   }),{width:'100%',height:'9%',spacing:gap});
 }
 async function refreshLayoutControls(state){
@@ -909,6 +941,17 @@ async function change(state,args,demo){
     state.cameraPlay=Boolean(state.cameraUrl||web(config.camera));
     if(!state.cameraPlay)state.cameraError='Home Assistant returned no camera stream URL';
     return;
+  }
+  if(type==='power'&&slot?.entity_id?.startsWith('climate.')){
+    const info=(state.climate||[])[index]||{};
+    const off=info.state==='off'||info.action==='off';
+    if(!demo)await service('climate','set_hvac_mode',{entity_id:slot.entity_id,hvac_mode:off?'heat':'off'},state.deviceQuery);
+    info.state=off?'heat':'off';
+    info.action=off?'heating':'off';
+    (state.climate??=[])[index]=info;
+    const colour=climateColour(info.action), ink=inkFor(colour);
+    return [setValue('lightPower-'+index+'-surface','backgroundColor',colour),
+      setValue('lightPower-'+index+'-label','color',ink),setValue('lightPower-'+index+'-state','color',ink)];
   }
   if((type==='light'||type==='power'||type==='colour')&&Number.isInteger(index)&&index>=0&&index<roomSlots(state).length){
     const id=slot?.entity_id;
@@ -1640,7 +1683,8 @@ exports.handler=async envelope=>{
     (['volume','temperature','transport','lock','room','mode','mac','playItem','quick'].includes(args[0]) || (['light','power','colour','coverPosition','coverAction'].includes(args[0]) && Number.isInteger(lightIndex) && lightIndex>=0 && lightIndex<roomSlots(state).length))){
     const commands=[];
     try{
-      await change(state,args,demo);
+      const extraCommands=await change(state,args,demo);
+      if(Array.isArray(extraCommands))commands.push(...extraCommands);
       if(['power','light'].includes(args[0])&&(!state.layout||roomSlots(state)[lightIndex]?.entity_id?.startsWith('light.')))commands.push(
         setValue('brightness-'+lightIndex,'brightness',state.levels[lightIndex]),
         setValue('paletteBrightness-'+lightIndex,'brightness',state.levels[lightIndex])
