@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "studio panel lab",
+      "invocationName": "home dashboard",
       "intents": [
         {
           "name": "OpenPageIntent",

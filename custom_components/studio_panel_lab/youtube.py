@@ -177,7 +177,7 @@ class YoutubeSessions:
             saved = self.sessions[echo]
             try:
                 # Opening the skill replaces the external YouTube page. Keep the hold until sent.
-                await self.hass.services.async_call('media_player','play_media',{'entity_id':echo,'media':{'media_content_type':'custom','media_content_id':'open studio panel lab'}},blocking=True)
+                await self.hass.services.async_call('media_player','play_media',{'entity_id':echo,'media':{'media_content_type':'custom','media_content_id':'open home dashboard'}},blocking=True)
             except Exception:
                 self.retry_after[echo]=time.monotonic()+30
                 _LOGGER.warning('YouTube vacancy return failed for %s; keeping the recovery hold',echo)

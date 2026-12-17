@@ -101,11 +101,11 @@
       "isAvailableWorldwide": true,
       "locales": {
         "en-GB": {
-          "name": "Studio Panel Lab",
+          "name": "HA Dashboard",
           "summary": "A Home Assistant dashboard for Echo Show.",
           "description": "Open a private dashboard for your own Home Assistant installation.",
           "examplePhrases": [
-            "Alexa, open studio panel lab"
+            "Alexa, open home dashboard"
           ],
           "keywords": [
             "home assistant",

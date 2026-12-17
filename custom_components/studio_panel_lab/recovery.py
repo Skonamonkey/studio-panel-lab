@@ -349,6 +349,6 @@ class RecoveryGuard:
             try:
                 await self.hass.services.async_call('media_player', 'play_media', {
                     'entity_id': echo, 'media': {'media_content_type': 'custom',
-                                               'media_content_id': 'open studio panel lab'}}, blocking=True)
+                                               'media_content_id': 'open home dashboard'}}, blocking=True)
             except Exception:
                 await self.block(echo, 'Home Assistant could not send the dashboard launch request to Alexa.')

@@ -793,7 +793,7 @@ class PanelView(HomeAssistantView):
                 await self.hass.services.async_call(
                     "media_player", "play_media",
                     {"entity_id": echo, "media": {
-                        "media_content_id": "open studio panel lab",
+                        "media_content_id": "open home dashboard",
                         "media_content_type": "custom",
                     }},
                     blocking=True,
@@ -1146,7 +1146,7 @@ async def async_setup(hass, config):
                 try:
                     await hass.services.async_call("media_player", "play_media", {
                         "entity_id": message["echo_show"],
-                        "media": {"media_content_type": "custom", "media_content_id": "open studio panel lab"},
+                        "media": {"media_content_type": "custom", "media_content_id": "open home dashboard"},
                     }, blocking=True)
                 except HomeAssistantError as exc:
                     connection.send_error(message["id"], "launch_failed", str(exc))
@@ -1264,7 +1264,7 @@ async def async_setup(hass, config):
             await hass.services.async_call(
                 "media_player", "play_media",
                 {"entity_id": target, "media_content_type": "custom",
-                 "media_content_id": "open studio panel lab"},
+                 "media_content_id": "open home dashboard"},
                 blocking=True,
             )
 

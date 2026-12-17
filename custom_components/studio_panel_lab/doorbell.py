@@ -152,7 +152,7 @@ class DoorbellTakeover:
                 async with asyncio.timeout(10):
                     await self.hass.services.async_call("media_player", "play_media", {
                         "entity_id": echo, "media": {"media_content_type": "custom",
-                        "media_content_id": "open studio panel lab"}}, blocking=True)
+                        "media_content_id": "open home dashboard"}}, blocking=True)
             except (HomeAssistantError, TimeoutError):
                 _LOGGER.warning("Could not open a doorbell display; dashboard return is still scheduled")
             await asyncio.sleep(config["duration"])

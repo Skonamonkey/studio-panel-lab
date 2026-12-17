@@ -759,7 +759,7 @@ async function change(state,args,demo){
     state.cameraPlay=false;state.page=4;
     state.cameraError='Echo player '+code+' · '+(status?.phase||'bridge status unavailable');
     if(status)state.cameraError+=' ('+status.playlists+' playlists, '+status.segments+' segments)';
-    console.info('Studio Panel Lab camera diagnostic',state.cameraError);
+    console.info('HA Dashboard camera diagnostic',state.cameraError);
     if(Date.now()-(state.cameraAttemptAt||0)>20000)state.cameraRetries=0;
     if(demo||!config.bridge||(state.cameraRetries||0)>=3)return;
     state.cameraRetries=(state.cameraRetries||0)+1;
@@ -952,14 +952,14 @@ async function panelTimer(request, system) {
     if (code === 'MAX_TIMERS_EXCEEDED') return { message: 'There are too many timers already running.' };
     if (status === 401 || status === 403) {
       return {
-        message: 'Allow timers for Studio Panel Lab in the Alexa app, then ask me again.',
+        message: 'Allow timers for HA Dashboard in the Alexa app, then ask me again.',
         card: { type: 'AskForPermissionsConsent', permissions: [timerPermission] }
       };
     }
-    console.warn('Studio Panel Lab timer rejected:', status, code || '');
+    console.warn('HA Dashboard timer rejected:', status, code || '');
     return { message: 'Alexa could not set that timer.' };
   } catch (error) {
-    console.warn('Studio Panel Lab timer request failed:', error.name);
+    console.warn('HA Dashboard timer request failed:', error.name);
     return { message: 'I could not confirm that Alexa set the timer.' };
   }
 }
@@ -1133,7 +1133,7 @@ exports.handler=async envelope=>{
       commands:[setValue('panel-status','display','none')]
     }]}};
   }
-  if(!envelope.context?.System?.device?.supportedInterfaces?.['Alexa.Presentation.APL'])return speech('Open Studio Panel Lab on an Echo Show.');
+  if(!envelope.context?.System?.device?.supportedInterfaces?.['Alexa.Presentation.APL'])return speech('Open HA Dashboard on an Echo Show.');
   if(!['LaunchRequest','IntentRequest','Alexa.Presentation.APL.UserEvent'].includes(request.type))return {version:'1.0',response:{}};
   if (intentName === 'OpenYouTubeIntent') return openYouTube();
   await loadConnection();
@@ -1146,7 +1146,7 @@ exports.handler=async envelope=>{
   const matchesOwner=Boolean(fingerprint && config.ownerFingerprint===fingerprint || user && config.owner===user);
   const demo=!(matchesOwner&&web(config.base)&&config.token);
   if(request.type==='LaunchRequest'&&fingerprint&&!config.bridge)
-    console.info('Studio Panel Lab enrolment fingerprint:',fingerprint);
+    console.info('HA Dashboard enrolment fingerprint:',fingerprint);
   const prior=envelope.session?.attributes?.panel;
   const state=prior?{...prior,message:''}:{startedAt:Date.now(),page:0,palette:null,paused:false,photo:0,levels:[34,52,21,65,0,0],roomOn:true,mode:false,locked:true,library:demo?demoMedia:[],query:'',playing:false,track:''};
   const args=request.arguments||[];
@@ -1157,7 +1157,7 @@ exports.handler=async envelope=>{
   // Hydrate its controls before rendering, especially cover position capabilities.
   if(request.type==='IntentRequest' && !state.layout && !demo && config.bridge){
     const display=await ha(displayEndpoint,undefined,1300).catch(()=>null);
-    if(!display?.layout)return speech('I could not load this Echo’s saved controls. Please reopen Studio Panel Lab.');
+    if(!display?.layout)return speech('I could not load this Echo’s saved controls. Please reopen HA Dashboard.');
     state.layout=display.layout;
     state.playbackTargets=display.playback_targets||null;
     state.layoutTicket=display.apply_layout||null;
@@ -1173,7 +1173,7 @@ exports.handler=async envelope=>{
     const phrase = shortcut || routineQuery || request.intent.slots?.RoutinePhrase?.value?.trim();
     if (!phrase) return speech('Say run routine followed by its name.');
     if (demo || !config.bridge || !state.deviceQuery) {
-      return speech('Register this Echo in Studio Panel Lab first.');
+      return speech('Register this Echo in HA Dashboard first.');
     }
     try {
       const result = await ha('/api/voice/routine' + state.deviceQuery, { phrase });
@@ -1192,8 +1192,8 @@ exports.handler=async envelope=>{
         }
       };
     } catch (error) {
-      return speech(error.status === 404 ? 'I could not find that Studio Panel Lab routine.'
-        : 'I could not complete that Studio Panel Lab routine.');
+      return speech(error.status === 404 ? 'I could not find that HA Dashboard routine.'
+        : 'I could not complete that HA Dashboard routine.');
     }
   }
   if (intentName === 'PanelVolumeUpIntent' || intentName === 'PanelVolumeDownIntent') {
@@ -1201,7 +1201,7 @@ exports.handler=async envelope=>{
     const target = request.intent.slots?.DeviceQuery?.value?.trim();
     try {
       if (target) {
-        if (demo || !config.bridge || !state.deviceQuery) return speech('Register this Echo in Studio Panel Lab first.');
+        if (demo || !config.bridge || !state.deviceQuery) return speech('Register this Echo in HA Dashboard first.');
         const queued = await ha('/api/voice/smart_home' + state.deviceQuery, {verb: 'volume ' + direction + ' on', target});
         if (['home_assistant','studio_panel_lab'].includes(queued?.provider)) return directSmartHomeReply(envelope, state, queued);
         if (queued?.error) return speech(queued.error);
@@ -1244,7 +1244,7 @@ exports.handler=async envelope=>{
         };
       } catch (error) {
         if (error.status !== 403 && error.status !== 404) {
-          console.warn('Studio Panel Lab Alexa smart-home relay failed:', error.status || error.name);
+          console.warn('HA Dashboard Alexa smart-home relay failed:', error.status || error.name);
           return speech('I could not send that smart-home request to Alexa.');
         }
       }
@@ -1257,7 +1257,7 @@ exports.handler=async envelope=>{
       try {
         message = await controlPanelDevice(request.intent, state.deviceQuery);
       } catch (error) {
-        console.warn('Studio Panel Lab device voice control failed:', error.status || error.name);
+        console.warn('HA Dashboard device voice control failed:', error.status || error.name);
         message = 'Unable to change that dashboard device.';
       }
     }
@@ -1298,7 +1298,7 @@ exports.handler=async envelope=>{
     const exiting = intentName === 'AMAZON.StopIntent';
     const exit = { version: '1.0', response: { shouldEndSession: true } };
     if (demo || !config.bridge || !state.deviceQuery) {
-      return exiting ? exit : panel({ message: 'Register this Echo in Studio Panel Lab to use voice playback.' });
+      return exiting ? exit : panel({ message: 'Register this Echo in HA Dashboard to use voice playback.' });
     }
     try {
       const shuffle = intentName === 'ShufflePanelMusicIntent';
@@ -1329,14 +1329,14 @@ exports.handler=async envelope=>{
       if (exiting) return exit;
       if (error.status === 403) return panel({ message: 'Enable voice playback in Home Assistant and register this Echo.' });
       if (error.status === 400) return panel({ message: 'Try asking for a single song, artist or genre.' });
-      console.warn('Studio Panel Lab voice playback failed:', error.status || error.name);
-      return panel({ message: 'Studio Panel Lab could not change playback on this Echo.' });
+      console.warn('HA Dashboard voice playback failed:', error.status || error.name);
+      return panel({ message: 'HA Dashboard could not change playback on this Echo.' });
     }
   }
   if(request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'&&args[0]==='coverFailed'){
     let host='none';
     try{host=new URL(state.artwork).hostname;}catch{}
-    console.warn('Studio Panel Lab Echo cover load failed',host);
+    console.warn('HA Dashboard Echo cover load failed',host);
     return {version:'1.0',sessionAttributes:{panel:state},response:{}};
   }
   const cameraIntent=request.type==='IntentRequest'&&request.intent?.name==='OpenPageIntent'
@@ -1347,7 +1347,7 @@ exports.handler=async envelope=>{
     if(!demo&&state.nativeVideo){
       const live=await getCamera(state).catch(()=>null);
       if(live?.video){
-        console.info('Studio Panel Lab opening Alexa VideoApp for the camera');
+        console.info('HA Dashboard opening Alexa VideoApp for the camera');
         return {version:'1.0',response:{directives:[{
           type:'VideoApp.Launch',videoItem:{source:live.video,metadata:{title:'Live camera'}}
         }]}};
@@ -1499,7 +1499,7 @@ exports.handler=async envelope=>{
       if(args[0]==='playItem')commands.push(...speakerCommands(state),setValue('spotifyFeedback','text',''),setValue('spotifyFeedback','display','none'));
       if(demo)state.message='Demo mode';
     }catch(error){
-      console.warn('Studio Panel Lab control failed',args[0],error.status||error.name);
+      console.warn('HA Dashboard control failed',args[0],error.status||error.name);
       const failure={volume:'Could not update speaker volume',transport:'Spotify playback request failed'+(error.status?' (HTTP '+error.status+')':''),lock:'Door lock unavailable',room:'Could not change room mode',mode:'Could not change studio mode',mac:'Mac action unavailable',playItem:'Spotify could not start playback'};
       state.message=failure[args[0]]||'Could not update '+lightNames[lightIndex];
       if(args[0]==='playItem')commands.push(setValue('spotifyFeedback','text',state.message),setValue('spotifyFeedback','display','normal'));
@@ -1535,7 +1535,7 @@ exports.handler=async envelope=>{
         Promise.all(roomSlots(state).map(slot=>slotLookup(slot.entity_id,state))),lookup(config.lock),lookup(config.room),slotLookup(mediaTarget(state),state),loadLibrary('').then(async saved=>{const upstream=await recentlyPlayed(saved).catch(()=>[]);const existing=state.recent||[];state.recent=[...existing,...upstream.filter(item=>!existing.some(entry=>entry.uri===item.uri))].slice(0,8);return saved;}).catch(()=>[]),config.bridge?getCamera(state).catch(()=>null):null,config.bridge?loadPhotos(state).catch(()=>null):null,config.bridge?lookup(config.spotify).then(async result=>{const found=setSpotifyState(state,result)||await refreshArtwork(state).catch(()=>false);if(found)await ensureTrackArtwork(state);return found;}):null,config.bridge?ha('/api/capabilities/lock').catch(()=>null):null
       ]);
       state.connected=Boolean(room);
-      console.info('Studio Panel Lab bridge check',JSON.stringify({
+      console.info('HA Dashboard bridge check',JSON.stringify({
         room:state.connected,lights:lights.filter(Boolean).length,media:Boolean(media),camera:Boolean(cameraInfo?.video),playlists:library.length
       }));
       state.cameraUrl=cameraInfo?.video;state.cameraPoster=cameraInfo?.poster;
@@ -1568,7 +1568,7 @@ exports.handler=async envelope=>{
     }
   }catch(error){
     const action=String(args[0]||request.type).replace(/[^A-Za-z]/g,'').slice(0,32);
-    console.warn('Studio Panel Lab action failed',action,error.status||error.name);
+    console.warn('HA Dashboard action failed',action,error.status||error.name);
     if(action==='cameraPlay')state.cameraError='Home Assistant request failed'+(error.status?' (HTTP '+error.status+')':' before a stream was returned');
     state.message={playItem:'Spotify could not start on the configured speaker',lock:'The door lock did not accept the command',cameraPlay:'The live camera is unavailable',reloadPhotos:'Could not load the NAS slideshow'}[action]||'This action could not be completed';
   }
@@ -1612,7 +1612,7 @@ exports.handler = async envelope => {
     const escaped = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     reply.response.outputSpeech = {...speech, ssml:speech.ssml.replace(sound, '<audio src="' + escaped + '"/>')};
   } catch (error) {
-    console.warn('Studio Panel Lab could not sign acknowledgement audio', error.code || error.name);
+    console.warn('HA Dashboard could not sign acknowledgement audio', error.code || error.name);
   }
   return reply;
 };
@@ -1648,7 +1648,7 @@ exports.handler = async envelope => {
   }
   const youtube=request?.type==='IntentRequest' ? youtubeRequest(request.intent):null;
   if(!youtube)return handleBeforeExternalYouTube(envelope);
-  if(!envelope.context?.System?.device?.supportedInterfaces?.['Alexa.Presentation.APL'])return speech('Open Studio Panel Lab on an Echo Show.');
+  if(!envelope.context?.System?.device?.supportedInterfaces?.['Alexa.Presentation.APL'])return speech('Open HA Dashboard on an Echo Show.');
   await loadConnection();
   const system=envelope.context?.System;
   const user=system?.user?.userId;
@@ -1656,7 +1656,7 @@ exports.handler = async envelope => {
   const owner=typeof user==='string' && user && (config.owner===user || config.ownerFingerprint===createHash('sha256').update(user).digest('hex'));
   if(!owner || !config.bridge || !device){
     if(!youtube.query && !config.bridge)return openYouTube();
-    return speech('Register this Echo in Studio Panel Lab first.');
+    return speech('Register this Echo in HA Dashboard first.');
   }
   try{
     const fingerprint=createHash('sha256').update(device).digest('hex');

@@ -123,7 +123,7 @@ class PlaylistReturnTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(result['queued'])
                 self.assertEqual(len(calls),2)
                 self.assertEqual(calls[0].args[2]['media']['media_content_id'],action+' test playlist')
-                self.assertEqual(calls[1].args[2]['media']['media_content_id'],'open studio panel lab')
+                self.assertEqual(calls[1].args[2]['media']['media_content_id'],'open home dashboard')
                 self.assertTrue(all(c.args[2]['entity_id']=='media_player.test_show' for c in calls))
                 self.assertEqual([c.args[0] for c in ns['asyncio'].sleep.call_args_list],[0.35,3])
 
