@@ -127,9 +127,13 @@ async function renewCameraPreview(state,visibility,page){
   return [{type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',source:[{url:live.video}]}];
 }
 async function getCamera(state){
+  // Only send an index when this display actually has a switcher list, so the
+  // request stays byte-identical to before for single-camera displays.
+  const list=(state?.layout?.cameras||[]).filter(item=>item?.entity_id);
   const index=Number.isInteger(state?.cameraIndex)?state.cameraIndex:0;
   const sep=(state?.deviceQuery||'').startsWith('?')?'&':'?';
-  const result=await ha('/api/camera/x16'+(state?.deviceQuery||'')+sep+'cam='+index);
+  const suffix=list.length>1?(sep+'cam='+index):'';
+  const result=await ha('/api/camera/x16'+(state?.deviceQuery||'')+suffix);
   return {video:mediaUrl(result.path),poster:mediaUrl(result.poster)};
 }
 const mediaUrl = path => typeof path==='string' && path.startsWith('/api/studio_panel_lab/media/') ? new URL(path,config.base).href : '';
@@ -530,8 +534,12 @@ function room(state, demo, gap) {
             onPlay:[setValue('x16PreviewPoster','display','none')],
             onTrackFail:[setValue('x16PreviewPoster','display','normal'),
               {...send('cameraPreviewReturn'),delay:5000,sequencer:'cameraPreviewRetry'}]}]:[]),
+          // If we have a stream URL the video is what we want on screen. Without this the poster
+          // (a still snapshot) sits ON TOP of the video after every re-render and only gets hidden
+          // by the video's onPlay - which never fires again, so the tile looks frozen.
           container([camera?picture(camera,{scale:state.layout?.camera_fill_preview?'best-fill':'best-fit'}):center('Camera')],{id:'x16PreviewPoster',
-            position:'absolute',left:0,top:0,width:'100%',height:'100%'})
+            position:'absolute',left:0,top:0,width:'100%',height:'100%',
+            display:(!demo&&state.cameraUrl)?'none':'normal'})
         ],{width:'100%',height:'100%'}),c.card,{width:'100%',height:'100%'})}]:[]),
       ...(camRow?[camRow]:[]),
       ...(showMedia?[artworkPanel,
