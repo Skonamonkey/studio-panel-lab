@@ -391,12 +391,12 @@ const inkFor = hex => {
   return (0.299*r+0.587*g+0.114*b) > 150 ? c.ink : c.white;
 };
 // One card shape for every control: icon, name, then its state underneath.
-function controlCard({id,icon,label,state,colour,command,width='100%',gestures,on=false}){
+function controlCard({id,icon,label,state,colour,command,width='100%',height='100%',gestures,on=false}){
   const visual=id+'-surface', ink=inkFor(colour);
   return {type:'TouchWrapper',...pressMotion(visual),accessibilityLabel:label,
     onPress:Array.isArray(command)?command:[command],
     ...(gestures?{gestures}:{}),
-    id,width,height:'100%',
+    id,width,height,
     item:frame(container([
       row([{type:'VectorGraphic',source:icon,width:18,height:18},
         t(safe(label),15,{id:id+'-label',grow:1,fontWeight:'bold',maxLines:1,color:ink}),
@@ -444,7 +444,8 @@ function lightRow(state, index, level, gap) {
     const onState=!(info.state==='off'||info.action==='off');
     const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
       state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
-      colour,command:send('power',index),width:(hasSlider&&!cameraFirst)?'29%':'100%',on:onState,...popOver});
+      colour,command:send('power',index),width:(hasSlider&&!cameraFirst)?'29%':'100%',
+      height:cameraFirst?'50%':'100%',on:onState,...popOver});
     if(!hasSlider)return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
     if(cameraFirst)return container([card,
       container([brightnessTrack(index,level,gap,'climateTarget',slot.label,singlePage,colour)],{width:'100%',height:0,grow:1})
@@ -459,7 +460,7 @@ function lightRow(state, index, level, gap) {
   const sliderColour=on?(state.lightHex?.[index]||c.gold):c.card;
   const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
     colour:sliderColour,command:send('power',index),on,
-    width:(hasSlider&&!cameraFirst)?'29%':'100%',...(!isSwitch?popOver:{})});
+    width:(hasSlider&&!cameraFirst)?'29%':'100%',height:cameraFirst?'50%':'100%',...(!isSwitch?popOver:{})});
   if(cameraFirst)return container([
     label,
     ...(hasSlider?[container([brightnessTrack(index,level,gap,cover?'coverPosition':'brightness',slot.label,singlePage,state.lightHex?.[index])],
