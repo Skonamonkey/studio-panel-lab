@@ -845,7 +845,7 @@ async function refreshStats(state){
   state.stats=results.map(result=>{
     const unit=String(result?.attributes?.unit_of_measurement||'').trim();
     const value=result&&!['unavailable','unknown'].includes(result.state)?String(result.state):null;
-    return {text:value===null?'--':(value+(unit?' '+unit:''))};
+    return {text:value===null?'Offline':(value+(unit?' '+unit:''))};
   });
   return state.stats.map((info,index)=>setValue('statValue-'+index,'text',info.text));
 }
