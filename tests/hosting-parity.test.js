@@ -20,6 +20,18 @@ function withoutArtist(value){
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key])=>key!=='artist').map(([key,item])=>[key,withoutArtist(item)]));
  return value;
 }
+// The uptime counter is a development artifact removed in this fork.
+function withoutClock(value){
+ if(Array.isArray(value))return value.filter(item=>item?.id!=='lab-clock').map(withoutClock);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).flatMap(([key,item])=>{
+  if(key==='handleTick'){
+   const kept=(Array.isArray(item)?item:[]).map(h=>({...h,commands:(h.commands||[]).filter(c=>c.componentId!=='lab-clock')})).filter(h=>h.commands.length);
+   return kept.length?[[key,withoutClock(kept)]]:[];
+  }
+  return [[key,withoutClock(item)]];
+ }));
+ return value;
+}
 const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
 (async()=>{
  // Public deployment immediately before the hosting migration (keep full git history).
@@ -30,7 +42,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
  for(const request of requests){
   const e={request,context:{System:{user:{userId:'test-user'},device:{deviceId:'test-device',supportedInterfaces:{'Alexa.Presentation.APL':{}}}},Viewport:{}},session:{attributes:{}}};
   const before=await old.exports.handler(e),after=await current.exports.handler(e);
-  const normalise=x=>JSON.stringify(withoutArtist(x)).replace(/"startedAt":\d+/g,'"startedAt":0');
+  const normalise=x=>JSON.stringify(withoutClock(withoutArtist(x))).replace(/"startedAt":\d+/g,'"startedAt":0');
   assert.equal(normalise(after),normalise(before),request.type+':'+request.intent?.name);
  }
  // Replay unchanged intents and touch controls. External YouTube now creates a persistent hold,
@@ -68,7 +80,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
    playbackTargets:{media:'media_player.test',spotify:'Test'},coverCapabilities:[null,{open:true,close:true,position:true,stop:true},null]};
   const results=[];
   for(const ctx of contexts){ctx.callLog.length=0;const reply=await ctx.exports.handler(JSON.parse(JSON.stringify(e)));results.push({reply,calls:ctx.callLog.slice()});}
-  const normalise=x=>JSON.stringify(withoutArtist(x)).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0');
+  const normalise=x=>JSON.stringify(withoutClock(withoutArtist(x))).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0');
   assert.equal(normalise(results[1]),normalise(results[0]),'Feature parity: '+(request.intent?.name||request.arguments[0]));
  }
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-panel-connection-'));

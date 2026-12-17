@@ -597,8 +597,6 @@ function view(state,demo,viewport) {
   const height=(viewport?.currentPixelHeight||600)*160/(viewport?.dpi||160);
   const gap=Math.max(4,Math.min(9,(height-82)*0.012));
   const start=state.page;
-  const elapsedBefore=Math.max(0,Math.floor((Date.now()-state.startedAt)/1000));
-  const clock=String.fromCharCode(36)+'{'+elapsedBefore+' + Math.floor(elapsedTime / 1000)} s';
   const photoAuto={type:'AutoPage',componentId:'studioPhotos',duration:state.photoDelay||10000,sequencer:'photoCycle'};
   const order=pageOrder(state);
   const pageIndex=slot=>order.indexOf(slot);
@@ -655,12 +653,11 @@ function view(state,demo,viewport) {
       type:'AVG',version:'1.0',width:24,height:24,items:[{type:'path',pathData,fill}]
     }])),
     mainTemplate:{parameters:['data'],items:[frame(container([
-      t(clock,12,{id:'lab-clock',width:'100%',height:16,display:state.layout&&start===4?'none':'normal',textAlign:'right',color:c.soft}),
       content,
       t('',13,{display:'none',position:'absolute',left:8,bottom:5,color:c.soft,id:'panel-status',maxLines:1,height:18,width:'98%'})
     ],{width:'100%',height:'100%',paddingLeft:8,paddingRight:8,paddingTop:4,paddingBottom:4}),state.layout&&start===4?'#000000':c.ink,{width:'100vw',height:'100vh',borderRadius:0})]},
     onDisplayStateChange:!demo&&config.bridge?[{...send('panelPresence',apl('event.displayState')),sequencer:'panelPresence'}]:[],
-    handleTick:[{minimumDelay:1000,commands:[{type:'SetValue',componentId:'lab-clock',property:'text',value:clock}]},...(!demo&&config.bridge?[{minimumDelay:3000,commands:[{...send('artworkTick',apl('displayState')),sequencer:'artworkRefresh'}]}]:[])]
+    ...(!demo&&config.bridge?{handleTick:[{minimumDelay:3000,commands:[{...send('artworkTick',apl('displayState')),sequencer:'artworkRefresh'}]}]}:{}),
   };
   if(start===2&&!state.paused&&state.palette===null&&(demo||state.photoSources?.length||config.photos.length))doc.onMount=[photoAuto];
   return doc;
