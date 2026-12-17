@@ -403,6 +403,7 @@ function climateInfo(result){
 function lightRow(state, index, level, gap) {
   const slot=roomSlots(state)[index];
   const popOver={gestures:[{type:'LongPress',onLongPressStart:openPalette(index)}]};
+  const singlePage=pageOrder(state).length===1;
   if(slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
     const colour=climateColour(info);
@@ -417,7 +418,6 @@ function lightRow(state, index, level, gap) {
   const cover=slot.entity_id?.startsWith('cover.');
   const isSwitch=slot.entity_id?.startsWith('switch.');
   const hasSlider=!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
-  const singlePage=pageOrder(state).length===1;
   const on=level>0;
   const stateText=isSwitch?(on?'On':'Off'):(cover?(on?Math.round(level)+'%':'Closed'):(on?Math.round(level)+'%':'Off'));
   const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
