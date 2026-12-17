@@ -129,6 +129,26 @@ class CameraRendition:
                 self.expire_task.cancel()
             await self.stop()
 
+    async def source_has_audio(self, source, scheme):
+        """Does the source carry audio?
+
+        The Echo Show needs a real audio track to have anything to unmute, but a camera with no
+        audio needs the silent filler instead - so probe rather than guess. Any failure returns
+        False, which keeps the previous silent-stream behaviour.
+        """
+        args = ["ffprobe", "-v", "error", "-select_streams", "a",
+                "-show_entries", "stream=index", "-of", "csv=p=0"]
+        if scheme in ("rtsp", "rtsps"):
+            args += ["-rtsp_transport", "tcp", "-timeout", "10000000"]
+        args.append(source)
+        try:
+            probe = await asyncio.create_subprocess_exec(
+                *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            out, _ = await asyncio.wait_for(probe.communicate(), timeout=8)
+            return bool(out.strip())
+        except (OSError, asyncio.TimeoutError):
+            return False
+
     async def stop(self):
         if self.process and self.process.returncode is None:
             self.process.kill()
@@ -173,14 +193,19 @@ class CameraRendition:
                     raise web.HTTPBadGateway() from exc
                 self.directory = await self.hass.async_add_executor_job(TemporaryDirectory, None, "studio-panel-x16-")
                 self.phase = "starting encoder"
+                # Carry the camera's real audio so the panel has something to unmute; fall back to a
+                # silent track for sources that have no audio at all.
+                has_audio = await self.source_has_audio(source, scheme)
+                audio_input = () if has_audio else ("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono")
+                audio_map = ("-map", "0:a:0") if has_audio else ("-map", "1:a:0")
                 try:
                     self.process = await asyncio.create_subprocess_exec(
                         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                         *(input_flags if self.direct_input else ("-rw_timeout", "10000000", *input_flags)),
                         *(("-noautorotate",) if self.rotation != "auto" else ()),
                         "-i", source,
-                        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
-                        "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+                        *audio_input,
+                        "-map", "0:v:0", *audio_map, "-shortest",
                         "-vf", ROTATION_FILTERS.get(self.rotation, "")
                         + ("lenscorrection=k1=-0.16:k2=0.02:i=bilinear," if self.dewarp else "")
                         + "fps=20,scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2",
