@@ -127,7 +127,9 @@ async function renewCameraPreview(state,visibility,page){
   return [{type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',source:[{url:live.video}]}];
 }
 async function getCamera(state){
-  const result=await ha('/api/camera/x16'+(state?.deviceQuery||''));
+  const index=Number.isInteger(state?.cameraIndex)?state.cameraIndex:0;
+  const sep=(state?.deviceQuery||'').startsWith('?')?'&':'?';
+  const result=await ha('/api/camera/x16'+(state?.deviceQuery||'')+sep+'cam='+index);
   return {video:mediaUrl(result.path),poster:mediaUrl(result.poster)};
 }
 const mediaUrl = path => typeof path==='string' && path.startsWith('/api/studio_panel_lab/media/') ? new URL(path,config.base).href : '';
@@ -335,7 +337,7 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
   const segments = Array.from({length:count},(_,i)=>temperature
     ? ['#a4caff','#c9dfff','#f7f2e5','#ffd58f','#ffad59'][Math.floor(i*5/count)]
     : ramp[Math.floor(i*ramp.length/count)]);
-  const useColour = !temperature && (kind==='brightness'||kind==='paletteBrightness');
+  const useColour = !temperature && ['brightness','paletteBrightness','climateTarget'].includes(kind);
   const trackBind=[{name:'brightness',type:'number',value:level},{name:'startBrightness',type:'number',value:level}];
   if(useColour)trackBind.push({name:'lightColour',type:'color',value:colour});
   return {
@@ -399,10 +401,14 @@ function lightRow(state, index, level, gap) {
   const popOver={gestures:[{type:'LongPress',onLongPressStart:openPalette(index)}]};
   if(slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
+    const colour=climateColour(info);
     const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
       state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
-      colour:climateColour(info),command:send('power',index),...popOver});
-    return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
+      colour,command:send('power',index),width:'29%',...popOver});
+    return row([card,
+      frame({type:'Container'},'#080709',{width:'1.6%',height:'100%',borderRadius:0}),
+      container([brightnessTrack(index,level,gap,'climateTarget',slot.label,singlePage,colour)],{width:'69.4%',height:'100%'})
+    ],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
   }
   const cover=slot.entity_id?.startsWith('cover.');
   const isSwitch=slot.entity_id?.startsWith('switch.');
@@ -498,6 +504,12 @@ function room(state, demo, gap) {
       volumeTrack
     ],{width:'100%',height:0,grow:1,spacing:gap});
   const strip=statsStrip(state,gap);
+  const camList=(state.layout?.cameras||[]).filter(item=>item?.entity_id);
+  const activeCam=Number.isInteger(state.cameraIndex)?state.cameraIndex:0;
+  const camRow=camList.length>1?row(camList.map((item,index)=>
+    button(item.label||item.entity_id.split('.',2)[1],send('cameraSelect',index),
+      index===activeCam?c.gold:c.purple,{id:'camSel-'+index,grow:1,height:'100%',labelSize:13})
+  ),{width:'100%',height:'8%',spacing:gap}):null;
   return row([
     container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),{width:'51%',height:'100%',paddingRight:32}),
     container([
@@ -521,6 +533,7 @@ function room(state, demo, gap) {
           container([camera?picture(camera,{scale:state.layout?.camera_fill_preview?'best-fill':'best-fit'}):center('Camera')],{id:'x16PreviewPoster',
             position:'absolute',left:0,top:0,width:'100%',height:'100%'})
         ],{width:'100%',height:'100%'}),c.card,{width:'100%',height:'100%'})}]:[]),
+      ...(camRow?[camRow]:[]),
       ...(showMedia?[artworkPanel,
       row([transportIcon(true,{id:'roomPrev',width:'32%',height:'100%'}),button(playbackLabel(state),send('transport','media_play_pause',apl('buttonPlaying')),apl("buttonPlaying ? '#ffcc00' : '#2f2f34'"),{id:'roomTransport',bind:[{name:'buttonPlaying',type:'boolean',value:isTransportPlaying(state)===true}],width:'32%',height:'100%',spacing:4}),transportIcon(false,{id:'roomNext',width:'32%',height:'100%',spacing:4})],{width:'100%',height:'9%',spacing:gap})]:[])
     ],{width:'47%',height:'100%',spacing:gap})
@@ -795,9 +808,17 @@ function setLayoutControlState(state,lights){
   });
   state.lightHex=lights.map(result=>lightHex(result));
   state.climate=lights.map((result,index)=>roomSlots(state)[index]?.entity_id?.startsWith('climate.')?climateInfo(result):null);
-  state.levels=lights.map((result,index)=>roomSlots(state)[index]?.entity_id?.startsWith('cover.')
-    ? bounded(result?.attributes?.current_position??(result?.state==='open'?100:0))
-    : result?.state==='on'?bounded((result.attributes?.brightness??255)*100/255):0);
+  state.levels=lights.map((result,index)=>{
+    const slot=roomSlots(state)[index];
+    if(slot?.entity_id?.startsWith('climate.')){
+      const info=climateInfo(result);
+      const min=Number(info.min)||5,max=Number(info.max)||35,target=Number(info.target);
+      return Number.isFinite(target)&&max>min?bounded((target-min)*100/(max-min)):0;
+    }
+    return slot?.entity_id?.startsWith('cover.')
+      ? bounded(result?.attributes?.current_position??(result?.state==='open'?100:0))
+      : result?.state==='on'?bounded((result.attributes?.brightness??255)*100/255):0;
+  });
 }
 async function refreshLightMeters(state) {
   const slots = roomSlots(state);
@@ -810,6 +831,13 @@ async function refreshLightMeters(state) {
       const info=climateInfo(result);
       (state.climate??=[])[index]=info;
       const colour=climateColour(info), ink=inkFor(colour);
+      const min=Number(info.min)||5,max=Number(info.max)||35,target=Number(info.target);
+      const pct=Number.isFinite(target)&&max>min?bounded((target-min)*100/(max-min)):0;
+      const pendingClimate=Date.now()-((state.localLevelAt||[])[index]||0)<45000;
+      if(!pendingClimate||Math.abs(pct-previous[index])<=2){
+        state.levels[index]=pct;
+        commands.push(setValue('climateTarget-'+index,'brightness',pct));
+      }
       commands.push(
         setValue('lightPower-'+index+'-state','text',fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target)),
         setValue('lightPower-'+index+'-surface','backgroundColor',colour),
@@ -950,6 +978,17 @@ async function change(state,args,demo){
     state.cameraPlay=Boolean(state.cameraUrl||web(config.camera));
     if(!state.cameraPlay)state.cameraError='Home Assistant returned no camera stream URL';
     return;
+  }
+  if(type==='climateTarget'&&slot?.entity_id?.startsWith('climate.')){
+    const info=(state.climate||[])[index]||{};
+    const min=Number(info.min)||5,max=Number(info.max)||35;
+    const temp=Math.round((min+(bounded(value)/100)*(max-min))*2)/2;
+    if(!demo)await service('climate','set_temperature',{entity_id:slot.entity_id,temperature:temp},state.deviceQuery);
+    info.target=temp;
+    (state.climate??=[])[index]=info;
+    (state.localLevelAt??=[])[index]=Date.now();
+    state.levels[index]=bounded(value);
+    return [setValue('lightPower-'+index+'-state','text',fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target))];
   }
   if(type==='power'&&slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
@@ -1565,6 +1604,22 @@ exports.handler=async envelope=>{
     commands.push(setPage(0,'studioPhotos'));
     return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands}]}};
   }
+  if(args[0]==='cameraSelect'&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
+    const list=(state.layout?.cameras||[]).filter(item=>item?.entity_id);
+    const index=args[1];
+    if(Number.isInteger(index)&&index>=0&&index<list.length){
+      state.cameraIndex=index;
+      state.cameraUrl='';state.cameraPoster='';state.cameraError='';state.cameraPlay=false;
+      if(!demo&&config.bridge){
+        const live=await getCamera(state).catch(()=>null);
+        if(live?.video){state.cameraUrl=live.video;state.cameraPoster=live.poster||'';}
+      }
+    }
+    return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{
+      type:'Alexa.Presentation.APL.RenderDocument',token:request.token,
+      document:view(state,false,envelope.context.Viewport),datasources:{}
+    }]}};
+  }
   if((args[0]==='climateStep'||args[0]==='climateMode')&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
     const index=args[1], slot=roomSlots(state)[index], info=(state.climate||[])[index]||{};
     if(slot?.entity_id?.startsWith('climate.')&&!demo&&config.bridge){
@@ -1689,7 +1744,7 @@ exports.handler=async envelope=>{
     return {version:'1.0',sessionAttributes:{panel:state},response:{}};
   }
   if(request.type==='Alexa.Presentation.APL.UserEvent' && request.token==='studio-panel-lab' &&
-    (['volume','temperature','transport','lock','room','mode','mac','playItem','quick'].includes(args[0]) || (['light','power','colour','coverPosition','coverAction'].includes(args[0]) && Number.isInteger(lightIndex) && lightIndex>=0 && lightIndex<roomSlots(state).length))){
+    (['volume','temperature','transport','lock','room','mode','mac','playItem','quick'].includes(args[0]) || (['light','power','colour','coverPosition','coverAction','climateTarget'].includes(args[0]) && Number.isInteger(lightIndex) && lightIndex>=0 && lightIndex<roomSlots(state).length))){
     const commands=[];
     try{
       const extraCommands=await change(state,args,demo);
@@ -1698,6 +1753,8 @@ exports.handler=async envelope=>{
         setValue('brightness-'+lightIndex,'brightness',state.levels[lightIndex]),
         setValue('paletteBrightness-'+lightIndex,'brightness',state.levels[lightIndex])
       );
+      if(roomSlots(state)[lightIndex]?.entity_id?.startsWith('climate.')&&args[0]==='climateTarget')commands.push(
+        setValue('climateTarget-'+lightIndex,'brightness',state.levels[lightIndex]));
       if(roomSlots(state)[lightIndex]?.entity_id?.startsWith('cover.')&&['power','coverPosition','coverAction'].includes(args[0])){
         for(const kind of ['coverPosition','coverDetail'])commands.push(setValue(kind+'-'+lightIndex,'brightness',state.levels[lightIndex]));
       }

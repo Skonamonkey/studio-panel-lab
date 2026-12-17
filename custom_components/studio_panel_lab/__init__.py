@@ -455,7 +455,9 @@ class PanelView(HomeAssistantView):
             camera_entity = "camera." + match[1]
             rotation = match[2] or "auto"
             dewarp = bool(match[3])
-            if not any(layout.get("camera") == camera_entity and layout.get("camera_rotation", "auto") == rotation
+            if not any((layout.get("camera") == camera_entity
+                        or camera_entity in {item.get("entity_id") for item in layout.get("cameras", [])})
+                       and layout.get("camera_rotation", "auto") == rotation
                        and layout.get("camera_dewarp", False) == dewarp
                        for layout in self.hass.data[DOMAIN]["layouts"].values()) and not (
                            self.hass.data[DOMAIN].get("doorbell") and
@@ -614,6 +616,15 @@ class PanelView(HomeAssistantView):
             camera_entity = layout["camera"] if layout else None
             rotation = layout.get("camera_rotation", "auto") if layout else "auto"
             dewarp = layout.get("camera_dewarp", False) if layout else False
+            # Optional index into the display's camera switcher list.
+            try:
+                camera_index = int(request.query["cam"])
+            except (KeyError, TypeError, ValueError):
+                camera_index = None
+            if layout and camera_index is not None:
+                switcher = [item.get("entity_id") for item in layout.get("cameras", [])]
+                if 0 <= camera_index < len(switcher):
+                    camera_entity = switcher[camera_index]
             rendition = self.camera_for(camera_entity, rotation, dewarp)
             if name == "status" and rendition:
                 return self.json({"phase": rendition.phase, "playlists": rendition.playlists, "segments": rendition.segments})
@@ -1108,6 +1119,10 @@ async def async_setup(hass, config):
             vol.Optional("spotify_player"): vol.Any(None, cv.entity_id),
             vol.Optional("spotify_connect_name"): vol.All(str, vol.Length(max=128)),
             vol.Optional("volume_player"): vol.Any(None, cv.entity_id),
+            vol.Optional("cameras", default=list): [vol.Schema({
+                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("label"): str,
+            })],
             vol.Optional("stats", default=list): [vol.Schema({
                 vol.Required("entity_id"): cv.entity_id,
                 vol.Required("label"): str,
@@ -1141,6 +1156,8 @@ async def async_setup(hass, config):
                 or len({item["entity_id"] for item in quick}) != len(quick)
                 or any(not item["label"].strip() or len(item["label"]) > 40 for item in controls + scripts + quick)
                 or any(hass.states.get(item["entity_id"]) is None for item in controls + scripts + quick)
+                or any(hass.states.get(item["entity_id"]) is None
+                       or not item["entity_id"].startswith("camera.") for item in layout.get("cameras", []))
                 or camera and hass.states.get(camera) is None
                 or any(player and (not player.startswith("media_player.") or hass.states.get(player) is None) for player in players)):
                 connection.send_error(message["id"], "invalid_layout", "Check the entity types, labels and page order")
@@ -1167,7 +1184,7 @@ async def async_setup(hass, config):
             return
         current = layouts.get(sensor)
         if current is None:
-            current = {"controls": [], "scripts": [], "camera": None, "stats": [], "pages": list(PAGE_SLOTS)}
+            current = {"controls": [], "scripts": [], "camera": None, "cameras": [], "stats": [], "pages": list(PAGE_SLOTS)}
         quick = [
             {**slot, "lock_permissions": panel_view.quick_lock_permissions(slot)}
             if slot["entity_id"].startswith("lock.") else slot
