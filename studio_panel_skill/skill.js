@@ -367,7 +367,7 @@ const inkFor = hex => {
   return (0.299*r+0.587*g+0.114*b) > 150 ? c.ink : c.white;
 };
 // One card shape for every control: icon, name, then its state underneath.
-function controlCard({id,icon,label,state,colour,command,width='100%',gestures}){
+function controlCard({id,icon,label,state,colour,command,width='100%',gestures,on=false}){
   const visual=id+'-surface', ink=inkFor(colour);
   return {type:'TouchWrapper',...pressMotion(visual),accessibilityLabel:label,
     onPress:Array.isArray(command)?command:[command],
@@ -375,7 +375,13 @@ function controlCard({id,icon,label,state,colour,command,width='100%',gestures})
     id,width,height:'100%',
     item:frame(container([
       row([{type:'VectorGraphic',source:icon,width:18,height:18},
-        t(safe(label),15,{id:id+'-label',grow:1,fontWeight:'bold',maxLines:1,color:ink})],{width:'100%',height:20,spacing:6}),
+        t(safe(label),15,{id:id+'-label',grow:1,fontWeight:'bold',maxLines:1,color:ink}),
+        // On/off pill: the reference dashboard uses switches, and a bare tappable card gives no
+        // visual cue that it is a toggle.
+        frame(container([],{id:id+'-knob',width:18,height:18,borderRadius:9,
+          backgroundColor:on?ink:'#6b6b73',position:'absolute',
+          left:on?'50%':2,top:2}),
+          on?ink:'#00000055',{id:id+'-pill',width:40,height:22,borderRadius:11})],{width:'100%',height:22,spacing:6}),
       t(state,14,{id:id+'-state',color:ink,width:'100%',maxLines:1})
     ],{width:'100%',height:'100%',justifyContent:'center',spacing:2,paddingLeft:9,paddingRight:9}),
     colour,{id:visual,width:'100%',height:'100%',borderRadius:12})};
@@ -404,27 +410,29 @@ function lightRow(state, index, level, gap) {
   const slot=roomSlots(state)[index];
   const popOver={gestures:[{type:'LongPress',onLongPressStart:openPalette(index)}]};
   const singlePage=pageOrder(state).length===1;
+  const cover=slot?.entity_id?.startsWith('cover.');
+  const isSwitch=slot?.entity_id?.startsWith('switch.');
+  // In camera-first mode the controls live in a narrow column, where a card plus slider would leave
+  // the card about a tenth of the screen - so they render as full-width cards instead (tap to
+  // toggle, long-press for the pop-over), which is also how the reference dashboard looks.
+  const hasSlider=!state.layout?.camera_primary&&!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
   if(slot?.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
     const colour=climateColour(info);
+    const onState=!(info.state==='off'||info.action==='off');
     const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
       state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
-      colour,command:send('power',index),width:'29%',...popOver});
+      colour,command:send('power',index),width:hasSlider?'29%':'100%',on:onState,...popOver});
+    if(!hasSlider)return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
     return row([card,
       frame({type:'Container'},'#080709',{width:'1.6%',height:'100%',borderRadius:0}),
       container([brightnessTrack(index,level,gap,'climateTarget',slot.label,singlePage,colour)],{width:'69.4%',height:'100%'})
     ],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
   }
-  const cover=slot.entity_id?.startsWith('cover.');
-  const isSwitch=slot.entity_id?.startsWith('switch.');
-  // In camera-first mode the controls live in a narrow column, where a card plus slider would leave
-  // the card about a tenth of the screen - so they render as full-width cards instead (tap to
-  // toggle, long-press for the pop-over), which is also how the reference dashboard looks.
-  const hasSlider=!state.layout?.camera_primary&&!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
   const on=level>0;
   const stateText=isSwitch?(on?'On':'Off'):(cover?(on?Math.round(level)+'%':'Closed'):(on?Math.round(level)+'%':'Off'));
   const label=controlCard({id:'lightPower-'+index,icon:'iconLight',label:slot.label,state:stateText,
-    colour:on?(state.lightHex?.[index]||c.gold):c.card,command:send('power',index),
+    colour:on?(state.lightHex?.[index]||c.gold):c.card,command:send('power',index),on,
     width:hasSlider?'29%':'100%',...(!isSwitch?popOver:{})});
   return row([
     label,
@@ -863,11 +871,15 @@ async function refreshLightMeters(state) {
         state.levels[index]=pct;
         commands.push(setValue('climateTarget-'+index,'brightness',pct));
       }
+      const pillOn=!(info.state==='off'||info.action==='off');
       commands.push(
         setValue('lightPower-'+index+'-state','text',fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target)),
         setValue('lightPower-'+index+'-surface','backgroundColor',colour),
         setValue('lightPower-'+index+'-label','color',ink),
-        setValue('lightPower-'+index+'-state','color',ink));
+        setValue('lightPower-'+index+'-state','color',ink),
+        setValue('lightPower-'+index+'-pill','backgroundColor',pillOn?ink:'#00000055'),
+        setValue('lightPower-'+index+'-knob','backgroundColor',pillOn?ink:'#6b6b73'),
+        setValue('lightPower-'+index+'-knob','left',pillOn?'50%':2));
       return previous[index];
     }
     if (!result || !['on', 'off'].includes(result.state) ||
@@ -884,12 +896,16 @@ async function refreshLightMeters(state) {
     const entity=slots[index]?.entity_id||'';
     const isSwitch=entity.startsWith('switch.'), isCover=entity.startsWith('cover.');
     const cardColour=level>0?(hex||c.gold):c.card, ink=inkFor(cardColour);
+    const pillOn=level>0;
     commands.push(
       setValue('lightPower-'+index+'-state','text',
         isSwitch?(level>0?'On':'Off'):(isCover?(level>0?level+'%':'Closed'):(level>0?level+'%':'Off'))),
       setValue('lightPower-'+index+'-surface','backgroundColor',cardColour),
       setValue('lightPower-'+index+'-label','color',ink),
-      setValue('lightPower-'+index+'-state','color',ink));
+      setValue('lightPower-'+index+'-state','color',ink),
+      setValue('lightPower-'+index+'-pill','backgroundColor',pillOn?ink:'#00000055'),
+      setValue('lightPower-'+index+'-knob','backgroundColor',pillOn?ink:'#6b6b73'),
+      setValue('lightPower-'+index+'-knob','left',pillOn?'50%':2));
     const pending = Date.now() - ((state.localLevelAt || [])[index] || 0) < 45000;
     if (pending && Math.abs(level - previous[index]) > 2) return previous[index];
     commands.push(setValue('brightness-' + index, 'brightness', level),

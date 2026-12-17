@@ -127,6 +127,7 @@ function envelope(request,panel){
  assert.ok(pd.includes('x16Preview'),'camera-first layout should still render the camera tile');
  assert.ok(pd.includes('lightPower-0'),'camera-first layout should render its controls');
  assert.ok(!pd.includes('brightness-0'),'camera-first controls should not render sliders');
+ assert.ok(!pd.includes('climateTarget-2'),'camera-first must not render a heater slider either');
  console.log('  camera-first layout renders the camera as the main column, controls without sliders');
  ctx.layoutNext=null;
 
