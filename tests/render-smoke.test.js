@@ -33,7 +33,8 @@ function wire(ctx){
   stallNext=false;
   ha=async(path,data)=>{
     callLog.push({path,data});
-    if(path.startsWith('/api/studio_panel_lab/camera/status'))return {stalled:!!stallNext,phase:'video segments served'};
+    if(path.startsWith('/api/camera/status'))return {stalled:!!stallNext,phase:'video segments served'};
+    if(path.startsWith('/api/studio_panel_lab/'))throw new Error('ha() paths must not repeat the studio_panel_lab prefix: '+path);
     if(path.startsWith('/api/display/lab'))return {page:0,layout:${JSON.stringify(LAYOUT)},playback_targets:{media:'media_player.test'}};
     if(path.startsWith('/api/states/sensor.'))return {state:'42',attributes:{unit_of_measurement:'%'}};
     if(path.startsWith('/api/states/climate.'))return {state:'heat',attributes:{current_temperature:19,temperature:25,hvac_modes:['heat','off'],min_temp:5,max_temp:35}};

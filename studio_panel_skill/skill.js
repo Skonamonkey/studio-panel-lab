@@ -1749,7 +1749,8 @@ exports.handler=async envelope=>{
       if(visibility==='foreground'&&previewTarget&&state.cameraUrl&&!demo
          && Date.now()-(state.cameraStallCheckAt||0)>=10000){
         state.cameraStallCheckAt=Date.now();
-        const health=await ha('/api/studio_panel_lab/camera/status'+(state.deviceQuery||'')).catch(()=>null);
+        // ha() rewrites a leading /api/ to /api/studio_panel_lab/, so pass the short path.
+        const health=await ha('/api/camera/status'+(state.deviceQuery||'')).catch(()=>null);
         if(!health?.stalled){
           state.cameraStallFixes=0;
         }else if(Date.now()-(state.cameraStallFixAt||0)>=30000){
