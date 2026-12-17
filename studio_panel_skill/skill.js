@@ -298,10 +298,10 @@ const ramp = ['#ffe680','#ffdb4d','#ffcc00','#e6b800','#cc9f00'];
 const apl = expression => '$' + '{' + expression + '}';
 const setValue = (componentId, property, value) => ({type:'SetValue',componentId,property,value});
 const closePalette = index => [
-  setValue('palette-'+index,'display','none'),setValue('studioPages','display','normal')
+  setValue('palette-'+index,'display','none')
 ];
 const openPalette = index => [
-  setValue('palette-'+index,'display','normal'),setValue('studioPages','display','none')
+  setValue('palette-'+index,'display','normal')
 ];
 function transportIcon(previous, extra){
   const action=previous?'media_previous_track':'media_next_track';
@@ -568,22 +568,27 @@ function paletteRGB(index){
 }
 function palette(state,index) {
   const slot=roomSlots(state)[index];
-  const panel={id:'palette-'+index,display:'none',width:'100%',height:'100%',
-    justifyContent:'center',paddingLeft:18,paddingRight:18};
   const singlePage=pageOrder(state).length===1;
+  // Pop-over shell: dimmed backdrop with a centred card, so the page stays visible behind it.
+  const shell = items => ({type:'TouchWrapper',id:'palette-'+index,display:'none',position:'absolute',
+    top:0,left:0,width:'100%',height:'100%',
+    onPress:[setValue('palette-'+index,'display','normal')],
+    item:container([frame(container(items,{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:10,paddingBottom:10}),
+      c.card,{width:'66%',height:'84%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})],
+      {width:'100%',height:'100%',justifyContent:'center',alignItems:'center',backgroundColor:'#99000000'})});
   if(slot.entity_id?.startsWith('cover.')){
     const features=state.coverCapabilities?.[index]||{};
     const buttons=[['Open','open_cover','open'],['Stop','stop_cover','stop'],['Close','close_cover','close']]
       .filter(([, ,feature])=>features[feature]).map(([label,action])=>
         button(label,send('coverAction',index,action),c.gold,{width:155,height:64,spacing:8}));
-    return container([
+    return shell([
       t(safe(slot.label),28),
       ...(features.position?[t('Position',18,{spacing:12}),
         container([brightnessTrack(index,state.levels[index],7,'coverDetail',slot.label,singlePage)],
           {width:'100%',height:108,spacing:8})]:[]),
       row(buttons,{width:'100%',height:76,spacing:12}),
       button('Back',closePalette(index),c.purple,{width:170,height:42,spacing:10})
-    ],panel);
+    ]);
   }
   const light=state.colourSettings?.[index]||{};
   const brightness=state.levels[index]||state.lastBrightness?.[index]||0;
@@ -597,13 +602,13 @@ function palette(state,index) {
     }),
     items:[{type:'LabSwatch',lightIndex:index,swatchIndex:apl(rowIndex+' * 24 + index'),fill:apl('data')}]
   })):[];
-  return container([
+  return shell([
     t(safe(slot.label),24),...colours,labels('Brightness',''),
     container([brightnessTrack(index,brightness,5,'paletteBrightness',slot.label,singlePage)],{width:'100%',height:light.rgb?54:82}),
     ...(temperature?[labels('Cool white','Warm white'),
       container([brightnessTrack(index,light.level??50,5,'temperature',slot.label,singlePage)],{width:'100%',height:light.rgb?54:82})]:[]),
     button('Back to lights',closePalette(index),c.purple,{id:'paletteBack-'+index,width:170,height:42,spacing:10})
-  ],{id:'palette-'+index,display:'none',width:'100%',height:'100%',justifyContent:'center',paddingLeft:18,paddingRight:18});
+  ]);
 }
 function view(state,demo,viewport) {
   const height=(viewport?.currentPixelHeight||600)*160/(viewport?.dpi||160);
