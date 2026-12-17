@@ -69,6 +69,6 @@ if (require.main === module) {
   const server=createServer({skillId:options.skill_id,handler});
   server.requestTimeout=10000;
   server.headersTimeout=10000;
-  server.listen(8080,'0.0.0.0',()=>console.log('Studio Panel Lab skill host ready'));
+  server.listen(8080,'0.0.0.0',()=>console.log('Studio Panel Lab skill host ready | handler build', fs.statSync(path.join(__dirname,'skill.js')).size));
 }
 module.exports={createServer};
