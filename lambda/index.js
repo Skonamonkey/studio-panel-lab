@@ -24,8 +24,9 @@ const demoMedia = [
   { name: 'After hours', subtitle: 'Sample playlist', image: photos[2] }
 ];
 const c = { ink: '#100d15', card: '#251c32', white: '#f5efff', soft: '#cfc3e2', gold: '#ffb13f', purple: '#a9a7ef', coral: '#ff805f' };
-// Wallpaper is served from Home Assistant's public /local/ path (no auth needed on the Echo).
-const wallpaperPath='/local/studio-panel-bg.jpg';
+// Wallpaper source: either a /local/... path served by Home Assistant, or an absolute https URL.
+// TEMPORARY: public test image, to determine whether the Echo can fetch media at all.
+const wallpaperSource='https://placehold.co/960x480/002255/ffcc00/png?text=WALLPAPER+TEST';
 // Vertical space reserved for the wallpaper's logo band, so cards never cover it.
 const logoBand='12vh';
 const clockText=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
@@ -603,7 +604,7 @@ function view(state,demo,viewport) {
   const gap=Math.max(4,Math.min(9,(height-82)*0.012));
   const start=state.page;
   // Wallpaper + clock only make sense against a live bridge (and not over fullscreen camera).
-  const wallpaper=(!demo&&config.bridge&&web(config.base))?web(config.base.replace(/\/+$/,'')+wallpaperPath):'';
+  const wallpaper=(!demo&&config.bridge)?web(wallpaperSource.startsWith('/')?(config.base.replace(/\/+$/,'')+wallpaperSource):wallpaperSource):'';
   const art=wallpaper&&!(state.layout&&start===4)?wallpaper:'';
   const showClock=!demo&&config.bridge&&!(state.layout&&start===4);
   const photoAuto={type:'AutoPage',componentId:'studioPhotos',duration:state.photoDelay||10000,sequencer:'photoCycle'};

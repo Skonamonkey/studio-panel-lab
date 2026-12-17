@@ -33,8 +33,9 @@ function withoutClock(value){
  return value;
 }
 // The wallpaper image and the taller top padding it needs are intentional fork additions.
+// Matched structurally (absolute full-viewport Image) so the source URL can change.
 function withoutWallpaper(value){
- if(Array.isArray(value))return value.filter(item=>!(item?.type==='Image'&&String(item.source||'').includes('studio-panel-bg'))).map(withoutWallpaper);
+ if(Array.isArray(value))return value.filter(item=>!(item?.type==='Image'&&item?.position==='absolute'&&item?.width==='100vw')).map(withoutWallpaper);
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,key==='paddingTop'?4:withoutWallpaper(item)]));
  return value;
 }
