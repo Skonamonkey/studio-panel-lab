@@ -714,6 +714,10 @@ async function refreshLightMeters(state) {
     if (!result || !['on', 'off'].includes(result.state) ||
         !slots[index]?.entity_id?.startsWith('light.')) return previous[index];
     const level = result.state === 'on' ? bounded((result.attributes?.brightness ?? 255) * 100 / 255) : 0;
+    // A group light reports its members' average, which lags well behind a change we just made.
+    // Keep showing the value we set until Home Assistant confirms it (or the window expires).
+    const pending = Date.now() - ((state.localLevelAt || [])[index] || 0) < 45000;
+    if (pending && Math.abs(level - previous[index]) > 2) return previous[index];
     commands.push(setValue('brightness-' + index, 'brightness', level),
       setValue('paletteBrightness-' + index, 'brightness', level));
     return level;
@@ -827,6 +831,7 @@ async function change(state,args,demo){
       level=Number.isFinite(refreshed?.attributes?.brightness)?bounded(refreshed.attributes.brightness*100/255):0;
     }
     if(level>0)state.lastBrightness[index]=level;
+    (state.localLevelAt??=[])[index]=Date.now();
     state.levels[index]=level||0;return;
   }
   if(type==='temperature'&&Number.isInteger(index)){
