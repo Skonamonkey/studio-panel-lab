@@ -662,7 +662,8 @@ function view(state,demo,viewport) {
       type:'AVG',version:'1.0',width:24,height:24,items:[{type:'path',pathData,fill}]
     }])),
     mainTemplate:{parameters:['data'],items:[frame(container([
-      ...(art?[{type:'Image',source:art,scale:'best-fill',align:'top',width:'100vw',height:'100vh',position:'absolute'}]:[]),
+      ...(art?[{type:'Image',source:art,scale:'best-fill',align:'top',width:'100vw',height:'100vh',position:'absolute',
+        onLoad:[send('wallpaperLoad')],onFail:[send('wallpaperFail')]}]:[]),
       ...(showClock?[t(clockText(),15,{id:'lab-clock',position:'absolute',top:'1.5vh',left:0,width:'100%',paddingRight:'4vw',textAlign:'right',color:c.soft})]:[]),
       content,
       t('',13,{display:'none',position:'absolute',left:8,bottom:5,color:c.soft,id:'panel-status',maxLines:1,height:18,width:'98%'})
@@ -1395,6 +1396,10 @@ exports.handler=async envelope=>{
     const commands=updated?state.photoSources.map((url,index)=>setValue('studioPhoto-'+index,'source',url)):[];
     commands.push(setPage(0,'studioPhotos'));
     return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands}]}};
+  }
+  if((args[0]==='wallpaperLoad'||args[0]==='wallpaperFail')&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
+    console.info('wallpaper',args[0]);
+    return {version:'1.0',sessionAttributes:{panel:state},response:{}};
   }
   if(args[0]==='artworkTick'&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
     if(!demo&&config.bridge){
