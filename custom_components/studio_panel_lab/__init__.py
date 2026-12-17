@@ -214,7 +214,7 @@ class CameraRendition:
                         "-c:v", "libx264", "-profile:v", "baseline", "-level:v", "3.1",
                         "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-tune", "zerolatency",
                         "-g", "40", "-sc_threshold", "0", "-maxrate", "1400k", "-bufsize", "2800k",
-                        "-c:a", "aac", "-b:a", "32k", "-f", "hls",
+                        "-c:a", "aac", "-b:a", "32k", "-ar", "48000", "-ac", "1", "-f", "hls",
                         "-hls_time", "2", "-hls_start_number_source", "epoch", "-hls_list_size", "10",
                         "-hls_delete_threshold", "12", "-hls_segment_type", "mpegts",
                         "-hls_flags", "delete_segments+independent_segments+temp_file+omit_endlist+program_date_time",
@@ -298,7 +298,7 @@ class CameraRendition:
             return False
         now = time.monotonic()
         polling = now - self.last_playlist_at <= 5
-        fetching = now - self.last_segment_at < 12
+        fetching = now - self.last_segment_at < 25
         return bool(polling and not fetching and self.playlists > 10)
 
     async def segment(self, filename):
