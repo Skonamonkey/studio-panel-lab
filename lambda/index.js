@@ -25,8 +25,9 @@ const demoMedia = [
 ];
 const c = { ink: '#100d15', card: '#251c32', white: '#f5efff', soft: '#cfc3e2', gold: '#ffb13f', purple: '#a9a7ef', coral: '#ff805f' };
 // Wallpaper source: either a /local/... path served by Home Assistant, or an absolute https URL.
-// TEMPORARY: public test image, to determine whether the Echo can fetch media at all.
-const wallpaperSource='https://placehold.co/960x480/002255/ffcc00/png?text=WALLPAPER+TEST';
+// NOTE: the Show refuses to fetch media from a PRIVATE address (RFC1918), so the HA hostname must
+// resolve to the PUBLIC IP (via hairpin NAT) for the device-rendered images/video to load.
+const wallpaperSource='/local/studio-panel-bg.jpg';
 // Vertical space reserved for the wallpaper's logo band, so cards never cover it.
 const logoBand='12vh';
 const clockText=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
