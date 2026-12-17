@@ -502,6 +502,40 @@ class PanelView(HomeAssistantView):
         except (ClientError, TimeoutError) as exc:
             raise web.HTTPBadGateway() from exc
 
+    async def history_stat(self, request):
+        """Serve a downsampled series for a stat.
+
+        panel's own endpoints - so the integration reads the recorder on its behalf.
+        """
+        # own endpoints - so the integration reads the recorder and returns a small series.
+        entity = request.query.get("entity", "")
+        try:
+            hours = max(1, min(48, int(request.query.get("hours", "6"))))
+        except ValueError:
+            hours = 6
+        if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", entity) or self.hass.states.get(entity) is None:
+            raise web.HTTPBadRequest()
+        values: list[float] = []
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.history import get_significant_states
+
+            start = dt_util.utcnow() - timedelta(hours=hours)
+            series = await get_instance(self.hass).async_add_executor_job(
+                get_significant_states, self.hass, start, None, [entity], None, True, True)
+            for item in series.get(entity, []):
+                try:
+                    values.append(float(item.state))
+                except (TypeError, ValueError):
+                    continue
+        except Exception:  # noqa: BLE001 - a history failure must never break the panel
+            _LOGGER.warning("Studio Panel Lab could not read history for %s", entity)
+        if len(values) > 24:
+            step = max(1, -(-len(values) // 24))
+            values = values[::step][-24:]
+        return self.json({"points": values})
+
+
     async def media(self, request, scope):
         expires = request.query.get("expires", "")
         signature = request.query.get("sig", "")
@@ -636,6 +670,8 @@ class PanelView(HomeAssistantView):
         if action is None and kind == "media":
             return await self.media(request, name)
         self.authenticate(request)
+        if action is None and kind == "history" and name == "stat":
+            return await self.history_stat(request)
         if action is None and kind == "display" and name == "lab":
             sensor = self.display_sensor(request)
             previous = self.hass.states.get(sensor)
@@ -890,36 +926,6 @@ class PanelView(HomeAssistantView):
 
     async def post(self, request, kind, name, action=None):
         self.authenticate(request)
-        if action is None and kind == "history" and name == "stat":
-            # The skill cannot read HA's core /api/history/ - its key is only valid for the panel's
-            # own endpoints - so the integration reads the recorder and returns a small series.
-            entity = request.query.get("entity", "")
-            try:
-                hours = max(1, min(48, int(request.query.get("hours", "6"))))
-            except ValueError:
-                hours = 6
-            if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", entity) or self.hass.states.get(entity) is None:
-                raise web.HTTPBadRequest()
-            values: list[float] = []
-            try:
-                from homeassistant.components.recorder import get_instance
-                from homeassistant.components.recorder.history import get_significant_states
-
-                start = dt_util.utcnow() - timedelta(hours=hours)
-                series = await get_instance(self.hass).async_add_executor_job(
-                    get_significant_states, self.hass, start, None, [entity], None, True, True)
-                for item in series.get(entity, []):
-                    try:
-                        values.append(float(item.state))
-                    except (TypeError, ValueError):
-                        continue
-            except Exception:  # noqa: BLE001 - a history failure must never break the panel
-                _LOGGER.warning("Studio Panel Lab could not read history for %s", entity)
-            if len(values) > 24:
-                step = max(1, -(-len(values) // 24))
-                values = values[::step][-24:]
-            return self.json({"points": values})
-
         if action is None and kind == "voice" and name == "youtube":
             runtime = self.hass.data[DOMAIN]
             echo = runtime["echo_bindings"].get(request.query.get("device"))
