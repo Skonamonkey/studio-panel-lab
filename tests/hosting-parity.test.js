@@ -43,8 +43,8 @@ function withoutWallpaper(value){
 // value so a theme change doesn't fail the guard, while structure and behaviour still are.
 function withoutColours(value){
  if(Array.isArray(value))return value.map(withoutColours);
- if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>
-  [key,/colou?r|^fill$/i.test(key)?(typeof item==='string'?'#colour':withoutColours(item)):withoutColours(item)]));
+ if(typeof value==='string')return value.replace(/#[0-9a-fA-F]{3,8}/g,'#colour');
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,withoutColours(item)]));
  return value;
 }
 const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
@@ -74,7 +74,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
     callLog.push({path,data});
     if(path.startsWith('/api/display/lab'))return {page:0,layout:{pages:[1,2,3],
      controls:[{entity_id:'light.test',label:'Test light'},{entity_id:'cover.test',label:'Test blind'},
-      {entity_id:'switch.test',label:'Test switch'}],scripts:[],quick_actions:[],camera:'camera.test'},playback_targets:{media:'media_player.test',spotify:'Test'}};
+      {entity_id:'switch.test',label:'Test switch'}],scripts:[],quick_actions:[],camera:'camera.test',spotify_player:'media_player.test'},playback_targets:{media:'media_player.test',spotify:'Test'}};
     if(path.startsWith('/api/states/cover.'))return {state:'open',attributes:{supported_features:15,current_position:50}};
     if(path.startsWith('/api/states/light.'))return {state:'on',attributes:{brightness:128,supported_color_modes:['rgb']}};
     if(path.startsWith('/api/states/'))return {state:'on',attributes:{}};
@@ -94,7 +94,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
  for(const request of fixtures){
   const e={request,context:{System:{user:{userId:'test-user'},device:{deviceId:'test-device',supportedInterfaces:{'Alexa.Presentation.APL':{}}}},Viewport:{}},session:{attributes:{}}};
   if(request.type==='Alexa.Presentation.APL.UserEvent')e.session.attributes.panel={page:0,startedAt:1,palette:null,levels:[50,50,0],
-   layout:{pages:[1,2,3],controls:[{entity_id:'light.test',label:'Test light'},{entity_id:'cover.test',label:'Test blind'},{entity_id:'switch.test',label:'Test switch'}],scripts:[],quick_actions:[],camera:'camera.test'},
+   layout:{pages:[1,2,3],controls:[{entity_id:'light.test',label:'Test light'},{entity_id:'cover.test',label:'Test blind'},{entity_id:'switch.test',label:'Test switch'}],scripts:[],quick_actions:[],camera:'camera.test',spotify_player:'media_player.test'},
    playbackTargets:{media:'media_player.test',spotify:'Test'},coverCapabilities:[null,{open:true,close:true,position:true,stop:true},null]};
   const results=[];
   for(const ctx of contexts){ctx.callLog.length=0;const reply=await ctx.exports.handler(JSON.parse(JSON.stringify(e)));results.push({reply,calls:ctx.callLog.slice()});}

@@ -389,7 +389,7 @@ async function refreshQuick(state) {
 }
 function room(state, demo, gap) {
   // Hide the Spotify/media block unless this display actually has a Spotify target configured.
-  const showMedia = !state.layout || Boolean(state.layout.spotify_player) || Boolean(state.playbackTargets?.spotify);
+  const showMedia = !state.layout || Boolean(state.layout.spotify_player);
   const camera = demo ? '' : web(state.cameraPoster || (!state.layout ? config.cameraStill : ''));
   const cover=web(state.artwork || (demo ? demoMedia[0].image : ''));
   const mediaLabel=state.track||(demo?'Focus mix':'Spotify');
@@ -439,7 +439,7 @@ function room(state, demo, gap) {
           disabled:!action,grow:1,height:'100%',spacing:index?4:0,labelSize:13
         });
       }),{width:'100%',height:'10%'})]:[]),
-      ...(!state.layout||state.layout.camera?[{type:'TouchWrapper',height:showMedia?'25%':0,grow:showMedia?0:1,width:'100%',spacing:4,onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
+      ...(!state.layout||state.layout.camera?[{type:'TouchWrapper',...(showMedia?{height:'25%'}:{height:0,grow:1}),width:'100%',spacing:4,onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
         accessibilityLabel:'Open camera',item:frame(container([
           ...(!demo&&state.cameraUrl&&!(state.layout&&state.page===4)?[{type:'Video',id:'x16Preview',source:[{url:state.cameraUrl}],
             position:'absolute',left:0,top:0,width:'100%',height:'100%',
