@@ -31,9 +31,10 @@ function wire(ctx){
   Object.assign(config,{owner:'test-user',base:'https://example.org',token:'test-key',bridge:true});
   callLog=[];
   stallNext=false;
+  pollingNext=true;
   ha=async(path,data)=>{
     callLog.push({path,data});
-    if(path.startsWith('/api/camera/status'))return {stalled:!!stallNext,phase:'video segments served'};
+    if(path.startsWith('/api/camera/status'))return {stalled:!!stallNext,polling:pollingNext,phase:'video segments served'};
     if(path.startsWith('/api/studio_panel_lab/'))throw new Error('ha() paths must not repeat the studio_panel_lab prefix: '+path);
     if(path.startsWith('/api/display/lab'))return {page:0,layout:${JSON.stringify(LAYOUT)},playback_targets:{media:'media_player.test'}};
     if(path.startsWith('/api/states/sensor.'))return {state:'42',attributes:{unit_of_measurement:'%'}};
@@ -105,6 +106,16 @@ function envelope(request,panel){
  assert.ok(JSON.stringify(fixed).includes('PlayMedia'),
    'a stalled player should trigger a playback restart');
  console.log('  a stalled player is detected and restarted');
+
+ // 6. a player that stopped fetching entirely (no playlist polling at all) must be restarted too.
+ const dead=JSON.parse(JSON.stringify(panel));
+ dead.cameraUrl='https://example.org/api/studio_panel_lab/media/cam-one~auto~x16-live.m3u8?expires=9999999999&sig=x';
+ ctx.pollingNext=false;
+ const revived=await ctx.exports.handler(envelope({type:'Alexa.Presentation.APL.UserEvent',token:'studio-panel-lab',arguments:['artworkTick','foreground']},dead));
+ assert.ok(JSON.stringify(revived).includes('PlayMedia'),
+   'a player that stopped fetching should be restarted');
+ ctx.pollingNext=true;
+ console.log('  a player that stopped fetching entirely is restarted');
 
  console.log('Passed full-layout render and interaction smoke checks.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

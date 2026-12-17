@@ -1751,9 +1751,13 @@ exports.handler=async envelope=>{
         state.cameraStallCheckAt=Date.now();
         // ha() rewrites a leading /api/ to /api/studio_panel_lab/, so pass the short path.
         const health=await ha('/api/camera/status'+(state.deviceQuery||'')).catch(()=>null);
-        if(!health?.stalled){
+        // Two distinct failure modes: the player stopped asking for the stream entirely (never
+        // started, or gave up - the picture sits on one ancient frame), or it is polling the
+        // playlist but fetching no segments (wedged). Both need a fresh PlayMedia.
+        const broken=Boolean(health)&&(!health.polling||health.stalled);
+        if(!broken){
           state.cameraStallFixes=0;
-        }else if(Date.now()-(state.cameraStallFixAt||0)>=30000){
+        }else if(Date.now()-(state.cameraStallFixAt||0)>=20000){
           state.cameraStallFixAt=Date.now();
           const recovered=await getCamera(state).catch(()=>null);
           if(recovered?.video){
@@ -1770,7 +1774,8 @@ exports.handler=async envelope=>{
                 document:view(state,false,envelope.context.Viewport),datasources:{}
               }]}};
             }
-            console.info('HA Dashboard restarting stalled camera playback on '+previewTarget);
+            console.info('HA Dashboard restarting camera playback on '+previewTarget
+              +' (stalled='+Boolean(health?.stalled)+', polling='+Boolean(health?.polling)+')');
             commands.push(setValue('x16PreviewPoster','display','none'),
               {type:'PlayMedia',componentId:previewTarget,audioTrack:camMuted(state)?'none':'foreground',
                source:[{url:recovered.video}]});

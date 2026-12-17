@@ -280,6 +280,12 @@ class CameraRendition:
         raise web.HTTPGatewayTimeout()
 
     @property
+    def polling(self):
+        """Is a player actually asking for the stream right now?"""
+        return bool(self.process and self.process.returncode is None
+                    and time.monotonic() - self.last_playlist_at <= 6)
+
+    @property
     def stalled(self):
         """Is the player polling the playlist but fetching no segments?
 
@@ -673,7 +679,8 @@ class PanelView(HomeAssistantView):
             rendition = self.camera_for(camera_entity, rotation, dewarp)
             if name == "status" and rendition:
                 return self.json({"phase": rendition.phase, "playlists": rendition.playlists,
-                                  "segments": rendition.segments, "stalled": rendition.stalled})
+                                  "segments": rendition.segments, "stalled": rendition.stalled,
+                                  "polling": rendition.polling})
             if name == "x16":
                 prefix = f"cam-{camera_entity.split('.', 1)[1]}~{rotation}~" if layout and camera_entity else ""
                 if prefix and dewarp:
