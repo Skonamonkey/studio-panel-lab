@@ -134,5 +134,15 @@ function envelope(request,panel){
  console.log('  camera-first layout renders the camera as the main column, controls without sliders');
  ctx.layoutNext=null;
 
+ // 8. the first stat draws a history sparkline when series data is present
+ // A tick returns commands, not a document, so the graph can only be asserted on a render - and
+ // the launch carries the previous session state (including history) forward.
+ const seeded=JSON.parse(JSON.stringify(panel));
+ seeded.history={'sensor.cpu':[10,14,12,20,18,25,22,30]};
+ const graphed=await ctx.exports.handler(envelope({type:'LaunchRequest'},seeded));
+ assert.ok(JSON.stringify(graphed.response.directives[0].document).includes('statGraph-0'),
+   'a stat with history should render its sparkline');
+ console.log('  a stat with history renders its sparkline');
+
  console.log('Passed full-layout render and interaction smoke checks.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

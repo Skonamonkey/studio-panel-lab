@@ -115,6 +115,50 @@ function ha(path, data, timeout=3300) {
     req.on('error',reject);req.end(body||undefined);
   });
 }
+// The recorder/history endpoints live at HA's own /api/, NOT under /api/studio_panel_lab/ - and
+// ha() rewrites every leading /api/ - so history needs its own request path.
+function haCore(path, timeout=8000){
+  return new Promise((resolve,reject)=>{
+    const root=web(config.base);
+    if(!root)return reject(new Error('Invalid Home Assistant URL'));
+    const url=new URL(path,root);
+    const req=https.request(url,{method:'GET',headers:{Authorization:'Bearer '+config.token}},res=>{
+      if(res.statusCode<200||res.statusCode>299){res.resume();reject(new Error('Home Assistant request failed'));return;}
+      let content='';res.setEncoding('utf8');
+      res.on('data',part=>{content+=part;if(content.length>400000)res.destroy(new Error('Response too large'));});
+      res.on('error',reject);
+      res.on('end',()=>{try{resolve(JSON.parse(content));}catch(e){reject(e);}});
+    });
+    const deadline=setTimeout(()=>req.destroy(new Error('Home Assistant timed out')),timeout);
+    req.once('close',()=>clearTimeout(deadline));
+    req.on('error',reject);req.end();
+  });
+}
+// A bar-strip history graph. Bars rather than a line: APL has no path drawing we can rely on
+// across Silk versions, and a strip of frames renders everywhere.
+function sparkline(values,colour,id){
+  if(!Array.isArray(values)||values.length<2)return null;
+  const min=Math.min(...values),max=Math.max(...values),span=(max-min)||1;
+  return row(values.map(value=>frame({type:'Container'},colour,
+    {grow:1,height:Math.round(12+88*((value-min)/span))+'%',borderRadius:1})),
+    {id,width:'100%',height:'100%',spacing:1,alignItems:'end'});
+}
+// Pull the first stat's history and keep ~24 points (six hours at ~15-minute resolution).
+async function loadHistory(state){
+  const slot=(state.layout?.stats||[])[0];
+  if(!slot?.entity_id||demo||!config.bridge)return false;
+  const start=new Date(Date.now()-6*3600*1000).toISOString();
+  const result=await haCore('/api/history/period/'+start
+    +'?filter_entity_id='+encodeURIComponent(slot.entity_id)+'&minimal_response&no_attributes').catch(()=>null);
+  const series=Array.isArray(result)?result[0]:null;
+  if(!Array.isArray(series))return false;
+  const values=series.map(row=>Number(row.state)).filter(Number.isFinite);
+  if(values.length<2)return false;
+  const step=Math.max(1,Math.ceil(values.length/24));
+  (state.history??={})[slot.entity_id]=values.filter((_,index)=>index%step===0).slice(-24);
+  state.historyLoadedAt=Date.now();
+  return true;
+}
 async function renewCameraPreview(state,visibility,page){
   if(visibility!=='foreground'||page!==0||state.page===4||!state.cameraUrl)return [];
   const expiry=Number(/[?&]expires=(\d+)/.exec(state.cameraUrl)?.[1])*1000;
@@ -935,9 +979,14 @@ function statsStrip(state,gap,height='9%'){
   if(!slots.length)return null;
   return row(slots.map((slot,index)=>{
     const info=(state.stats||[])[index]||{};
+    const series=(state.history||{})[slot.entity_id];
+    const graph=index===0&&series?sparkline(series,c.gold,'statGraph-'+index):null;
     return container([
-      t(safe(slot.label),11,{color:c.soft,width:'100%',maxLines:1,textAlign:'center'}),
-      t(info.text||'--',16,{id:'statValue-'+index,fontWeight:'bold',width:'100%',maxLines:1,textAlign:'center'})
+      ...(graph?[{...graph,position:'absolute',left:0,bottom:0,width:'100%',height:'62%',opacity:0.45}]:[]),
+      container([
+        t(safe(slot.label),11,{color:c.soft,width:'100%',maxLines:1}),
+        t(info.text||'--',16,{id:'statValue-'+index,fontWeight:'bold',width:'100%',maxLines:1})
+      ],{width:'100%',height:'100%',justifyContent:'center',spacing:1})
     ],{grow:index===0&&slots.length>1?4:1,height:'100%',justifyContent:'center',spacing:1});
   }),{width:'100%',height,spacing:gap});
 }
@@ -1417,6 +1466,7 @@ exports.handler=async envelope=>{
   // Hydrate its controls before rendering, especially cover position capabilities.
   if(request.type==='IntentRequest' && !state.layout && !demo && config.bridge){
     const display=await ha(displayEndpoint,undefined,1300).catch(()=>null);
+    if(display?.layout&&!state.history)await loadHistory(state).catch(()=>false);
     if(!display?.layout)return speech('I could not load this Echo’s saved controls. Please reopen HA Dashboard.');
     state.layout=display.layout;
     state.playbackTargets=display.playback_targets||null;
@@ -1754,6 +1804,7 @@ exports.handler=async envelope=>{
         }
       }
       const commands=[setValue('lab-clock','text',clockText())];
+      if(page===0&&!state.history)await loadHistory(state).catch(()=>false);
       commands.push(...await refreshStats(state));
       if(pageOrder(state).includes(0))commands.push(...speakerCommands(state),...quickCommands(state));
       // A Show whose screen goes to ambient/off pauses its video player; after 35s with no
