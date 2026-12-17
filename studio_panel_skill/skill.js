@@ -374,11 +374,20 @@ function controlCard({id,icon,label,state,colour,command,width='100%',gestures})
     ],{width:'100%',height:'100%',justifyContent:'center',spacing:2,paddingLeft:9,paddingRight:9}),
     colour,{id:visual,width:'100%',height:'100%',borderRadius:12})};
 }
-const climateColour = action => action==='heating' ? '#ff7043'
-  : action==='cooling' ? '#4fa3ff'
-  : action==='drying' ? '#ffcc00'
-  : action==='fan' ? '#7fb3d5'
-  : '#2f2f34';
+const NEUTRAL='#2f2f34';
+const climateColour = info => {
+  const action=info?.action;
+  if(action)return action==='heating' ? '#ff7043'
+    : action==='cooling' ? '#4fa3ff'
+    : action==='drying' ? '#ffcc00'
+    : action==='fan' ? '#7fb3d5'
+    : NEUTRAL;
+  if(info?.state==='off')return NEUTRAL;
+  // Some units (e.g. HomeWizard heaters) report no hvac_action - infer it.
+  const now=Number(info?.current), target=Number(info?.target);
+  if(Number.isFinite(now)&&Number.isFinite(target)&&now < target-0.3)return '#ff7043';
+  return NEUTRAL;
+};
 const fmtTemp = value => Number.isFinite(Number(value)) ? (Math.round(Number(value)*10)/10)+'°' : '--';
 function climateInfo(result){
   const a=result?.attributes||{};
@@ -392,7 +401,7 @@ function lightRow(state, index, level, gap) {
     const info=(state.climate||[])[index]||{};
     const card=controlCard({id:'lightPower-'+index,icon:'iconHeat',label:slot.label,
       state:fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target),
-      colour:climateColour(info.action),command:send('power',index),...popOver});
+      colour:climateColour(info),command:send('power',index),...popOver});
     return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
   }
   const cover=slot.entity_id?.startsWith('cover.');
@@ -800,7 +809,7 @@ async function refreshLightMeters(state) {
     if (slots[index]?.entity_id?.startsWith('climate.')) {
       const info=climateInfo(result);
       (state.climate??=[])[index]=info;
-      const colour=climateColour(info.action), ink=inkFor(colour);
+      const colour=climateColour(info), ink=inkFor(colour);
       commands.push(
         setValue('lightPower-'+index+'-state','text',fmtTemp(info.current)+' \u2192 '+fmtTemp(info.target)),
         setValue('lightPower-'+index+'-surface','backgroundColor',colour),
@@ -949,7 +958,7 @@ async function change(state,args,demo){
     info.state=off?'heat':'off';
     info.action=off?'heating':'off';
     (state.climate??=[])[index]=info;
-    const colour=climateColour(info.action), ink=inkFor(colour);
+    const colour=climateColour(info), ink=inkFor(colour);
     return [setValue('lightPower-'+index+'-surface','backgroundColor',colour),
       setValue('lightPower-'+index+'-label','color',ink),setValue('lightPower-'+index+'-state','color',ink)];
   }
