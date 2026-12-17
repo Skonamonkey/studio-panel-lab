@@ -1742,17 +1742,36 @@ exports.handler=async envelope=>{
       // own and the panel cannot see the device's player state - but the integration serves both,
       // so it reports 'stalled' and we restart playback here. Checked on a timer to keep the tick
       // cheap.
-      if(visibility==='foreground'&&page===0&&state.cameraUrl&&!demo
+      // There are two video elements: x16Preview on the Room page and studioCamera on the
+      // fullscreen camera page (which the onTrackFail fallback switches to), so target whichever
+      // is actually on screen.
+      const previewTarget=state.page===4?'studioCamera':(page===0?'x16Preview':null);
+      if(visibility==='foreground'&&previewTarget&&state.cameraUrl&&!demo
          && Date.now()-(state.cameraStallCheckAt||0)>=10000){
         state.cameraStallCheckAt=Date.now();
         const health=await ha('/api/studio_panel_lab/camera/status'+(state.deviceQuery||'')).catch(()=>null);
-        if(health?.stalled){
+        if(!health?.stalled){
+          state.cameraStallFixes=0;
+        }else if(Date.now()-(state.cameraStallFixAt||0)>=30000){
+          state.cameraStallFixAt=Date.now();
           const recovered=await getCamera(state).catch(()=>null);
           if(recovered?.video){
             state.cameraUrl=recovered.video;
             state.cameraPoster=recovered.poster||state.cameraPoster;
+            state.cameraStallFixes=(state.cameraStallFixes||0)+1;
+            // If restarting playback repeatedly doesn't clear it, the element itself is wedged -
+            // rebuild the whole document so the player is recreated from scratch.
+            if(state.cameraStallFixes>=3){
+              state.cameraStallFixes=0;
+              console.info('HA Dashboard camera stall persisted - rebuilding the document');
+              return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{
+                type:'Alexa.Presentation.APL.RenderDocument',token:request.token,
+                document:view(state,false,envelope.context.Viewport),datasources:{}
+              }]}};
+            }
+            console.info('HA Dashboard restarting stalled camera playback on '+previewTarget);
             commands.push(setValue('x16PreviewPoster','display','none'),
-              {type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',
+              {type:'PlayMedia',componentId:previewTarget,audioTrack:camMuted(state)?'none':'foreground',
                source:[{url:recovered.video}]});
           }
         }
