@@ -545,14 +545,17 @@ function room(state, demo, gap) {
     button(item.label||item.entity_id.split('.',2)[1],send('cameraSelect',index),
       index===activeCam?c.gold:c.purple,{id:'camSel-'+index,grow:1,height:'100%',labelSize:13})
   ),{width:'100%',height:'8%',spacing:gap}):null;
-  if(cameraPrimary)return row([
-    container([cameraTile(showMedia)],{width:'62%',height:'100%',paddingRight:24}),
-    container([
-      ...(strip?[strip]:[]),
-      ...(camRow?[camRow]:[]),
-      container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),{width:'100%',height:0,grow:1,spacing:gap})
-    ],{width:'36%',height:'100%',spacing:gap})
-  ],{width:'100%',height:'100%'});
+  if(cameraPrimary)return container([
+    ...(strip?[statsStrip(state,gap,'17%')]:[]),
+    row([
+      container([
+        cameraTile(showMedia),
+        ...(camRow?[camRow]:[])
+      ],{width:0,grow:1,height:'100%',spacing:gap}),
+      container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),
+        {width:'20%',height:'100%',spacing:gap,paddingLeft:16})
+    ],{width:'100%',height:0,grow:1})
+  ],{width:'100%',height:'100%',spacing:gap});
   return row([
     container(state.levels.map((value,index)=>lightRow(state,index,value,gap)),{width:'51%',height:'100%',paddingRight:32}),
     container([
@@ -927,7 +930,7 @@ async function refreshStats(state){
   });
   return state.stats.map((info,index)=>setValue('statValue-'+index,'text',info.text));
 }
-function statsStrip(state,gap){
+function statsStrip(state,gap,height='9%'){
   const slots=state.layout?.stats||[];
   if(!slots.length)return null;
   return row(slots.map((slot,index)=>{
@@ -935,8 +938,8 @@ function statsStrip(state,gap){
     return container([
       t(safe(slot.label),11,{color:c.soft,width:'100%',maxLines:1,textAlign:'center'}),
       t(info.text||'--',16,{id:'statValue-'+index,fontWeight:'bold',width:'100%',maxLines:1,textAlign:'center'})
-    ],{grow:1,height:'100%',justifyContent:'center',spacing:1});
-  }),{width:'100%',height:'9%',spacing:gap});
+    ],{grow:index===0&&slots.length>1?4:1,height:'100%',justifyContent:'center',spacing:1});
+  }),{width:'100%',height,spacing:gap});
 }
 async function refreshLayoutControls(state){
   const [states,cameraInfo]=await Promise.all([
