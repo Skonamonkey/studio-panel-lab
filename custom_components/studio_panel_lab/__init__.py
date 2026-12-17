@@ -284,10 +284,22 @@ class CameraRendition:
         raise web.HTTPGatewayTimeout()
 
     @property
-    def polling(self):
-        """Is a player actually asking for the stream right now?"""
-        return bool(self.process and self.process.returncode is None
-                    and time.monotonic() - self.last_playlist_at <= 6)
+    def needs_restart(self):
+        """Has the player genuinely stopped, rather than merely paused?
+
+        Deliberately very conservative. An Echo player polls and fetches INTERMITTENTLY, and it can
+        buffer well ahead, so a short quiet spell means nothing - and restarting a healthy stream is
+        far worse than a late recovery, because the restart resets the player and the picture then
+        never advances at all. Only a sustained silence counts.
+        """
+        if not self.process or self.process.returncode is not None or self.playlists <= 10:
+            return False
+        now = time.monotonic()
+        if now - self.last_playlist_at >= 60:
+            return True                                  # not even asking for the manifest any more
+        if now - self.last_playlist_at <= 15 and now - self.last_segment_at >= 60:
+            return True                                  # polling steadily, fetching nothing
+        return False
 
     @property
     def stalled(self):
@@ -684,7 +696,7 @@ class PanelView(HomeAssistantView):
             if name == "status" and rendition:
                 return self.json({"phase": rendition.phase, "playlists": rendition.playlists,
                                   "segments": rendition.segments, "stalled": rendition.stalled,
-                                  "polling": rendition.polling})
+                                  "needs_restart": rendition.needs_restart})
             if name == "x16":
                 prefix = f"cam-{camera_entity.split('.', 1)[1]}~{rotation}~" if layout and camera_entity else ""
                 if prefix and dewarp:
