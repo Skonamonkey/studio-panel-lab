@@ -39,17 +39,28 @@ function withoutWallpaper(value){
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,key==='paddingTop'?4:withoutWallpaper(item)]));
  return value;
 }
+// Colours are presentation-only and are deliberately restyled in this fork; blank every colour-ish
+// value so a theme change doesn't fail the guard, while structure and behaviour still are.
+function withoutColours(value){
+ if(Array.isArray(value))return value.map(withoutColours);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>
+  [key,/colou?r|^fill$/i.test(key)?(typeof item==='string'?'#colour':withoutColours(item)):withoutColours(item)]));
+ return value;
+}
 const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
 (async()=>{
- // Public deployment immediately before the hosting migration (keep full git history).
- const old=load(cp.execFileSync('git',['show','6b1aada:lambda/index.js'],{cwd:root,encoding:'utf8'}));
+ // Baseline = this fork's last known-good presentation. Upstream's 6b1aada baseline no longer
+ // applies: the fork deliberately diverges (rename, wallpaper, clock, restyle), and this test guards
+ // against UNINTENDED changes from here on.
+ const BASELINE='421b734';
+ const old=load(cp.execFileSync('git',['show',BASELINE+':lambda/index.js'],{cwd:root,encoding:'utf8'}));
  const current=load(source);
  const requests=[{type:'LaunchRequest'},{type:'SessionEndedRequest'},
   ...['AMAZON.CancelIntent','OpenPageIntent'].map(name=>({type:'IntentRequest',intent:{name,slots:{Page:{value:'photos'}}}}))];
  for(const request of requests){
   const e={request,context:{System:{user:{userId:'test-user'},device:{deviceId:'test-device',supportedInterfaces:{'Alexa.Presentation.APL':{}}}},Viewport:{}},session:{attributes:{}}};
   const before=await old.exports.handler(e),after=await current.exports.handler(e);
-  const normalise=x=>JSON.stringify(withoutWallpaper(withoutClock(withoutArtist(x)))).replace(/"startedAt":\d+/g,'"startedAt":0');
+  const normalise=x=>JSON.stringify(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x))))).replace(/"startedAt":\d+/g,'"startedAt":0');
   assert.equal(normalise(after),normalise(before),request.type+':'+request.intent?.name);
  }
  // Replay unchanged intents and touch controls. External YouTube now creates a persistent hold,
@@ -74,7 +85,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
  }
  const model=JSON.parse(fs.readFileSync(path.join(root,'skill-package/interactionModels/custom/en-GB.json')));
  // Home intentionally closes the camera and returns to Room; covered by doorbell-camera.test.js.
- const baselineNames=new Set(JSON.parse(cp.execFileSync('git',['show','6b1aada:skill-package/interactionModels/custom/en-GB.json'],{cwd:root,encoding:'utf8'})).interactionModel.languageModel.intents.map(i=>i.name));
+ const baselineNames=new Set(JSON.parse(cp.execFileSync('git',['show',BASELINE+':skill-package/interactionModels/custom/en-GB.json'],{cwd:root,encoding:'utf8'})).interactionModel.languageModel.intents.map(i=>i.name));
  const fixtures=model.interactionModel.languageModel.intents.filter(i=>baselineNames.has(i.name) && i.name!=='OpenYouTubeIntent' && i.name!=='AMAZON.NavigateHomeIntent').map(intent=>({type:'IntentRequest',intent:{name:intent.name,
   slots:Object.fromEntries((intent.slots||[]).map(slot=>[slot.name,{name:slot.name,value:slot.name==='Duration'?'PT10S':slot.name==='page'?'room':slot.name==='MusicQuery'?'test music':slot.name==='RoutinePhrase'?'test routine':'test light to 50 percent'}]))}}));
  for(const args of [['light',0,50],['power',2],['coverPosition',1,50],['coverAction',1,'stop_cover'],
@@ -87,7 +98,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
    playbackTargets:{media:'media_player.test',spotify:'Test'},coverCapabilities:[null,{open:true,close:true,position:true,stop:true},null]};
   const results=[];
   for(const ctx of contexts){ctx.callLog.length=0;const reply=await ctx.exports.handler(JSON.parse(JSON.stringify(e)));results.push({reply,calls:ctx.callLog.slice()});}
-  const normalise=x=>JSON.stringify(withoutWallpaper(withoutClock(withoutArtist(x)))).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0');
+  const normalise=x=>JSON.stringify(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x))))).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0');
   assert.equal(normalise(results[1]),normalise(results[0]),'Feature parity: '+(request.intent?.name||request.arguments[0]));
  }
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-panel-connection-'));

@@ -23,7 +23,7 @@ const demoMedia = [
   { name: 'Studio favourites', subtitle: 'Sample playlist', image: photos[1] },
   { name: 'After hours', subtitle: 'Sample playlist', image: photos[2] }
 ];
-const c = { ink: '#100d15', card: '#251c32', white: '#f5efff', soft: '#cfc3e2', gold: '#ffb13f', purple: '#a9a7ef', coral: '#ff805f' };
+const c = { ink: '#0b0b0d', card: '#242427', white: '#ffffff', soft: '#9a9aa2', gold: '#ffcc00', purple: '#2f2f34', coral: '#3a3a40' };
 // Wallpaper source: either a /local/... path served by Home Assistant, or an absolute https URL.
 // NOTE: the Show refuses to fetch media from a PRIVATE address (RFC1918), so the HA hostname must
 // resolve to the PUBLIC IP (via hairpin NAT) for the device-rendered images/video to load.
@@ -91,7 +91,7 @@ function pressMotion(id){
 function button(label, command, bg=c.purple, {labelSize=17,...extra}={}) {
   const visual=extra.id?extra.id+'-surface':undefined;
   return {type:'TouchWrapper',...(visual?pressMotion(visual):{}),accessibilityLabel:label,onPress:Array.isArray(command)?command:[command],
-    ...extra,item:frame(t(safe(label),labelSize,{id:extra.id?extra.id+'-label':undefined,color:bg===c.card?c.white:c.ink,fontWeight:'bold',textAlign:'center',textAlignVertical:'center',width:'100%',height:'100%',maxLines:2}),bg,{id:visual,width:'100%',height:'100%',borderRadius:23})};
+    ...extra,item:frame(t(safe(label),labelSize,{id:extra.id?extra.id+'-label':undefined,color:bg===c.gold?c.ink:c.white,fontWeight:'bold',textAlign:'center',textAlignVertical:'center',width:'100%',height:'100%',maxLines:2}),bg,{id:visual,width:'100%',height:'100%',borderRadius:23})};
 }
 const picture = (url,extra={}) => ({type:'Image',source:web(url),scale:'best-fit',width:'100%',height:'100%',...extra});
 const center = (label,height='100%') => container([t(safe(label),19,{color:c.soft,textAlign:'center'})],{width:'100%',height,justifyContent:'center',alignItems:'center'});
@@ -292,7 +292,7 @@ function playUri(state,uri){
     entity_id:config.spotify,device_id:target,...(track?{uris:uri}:{context_uri:uri,...(uri.startsWith('spotify:playlist:')?{shuffle:true}:{})})
   },state.deviceQuery);
 }
-const ramp = ['#ffc94a','#ff9c23','#ff7c36','#fb5e45','#e94138'];
+const ramp = ['#ffe680','#ffdb4d','#ffcc00','#e6b800','#cc9f00'];
 const apl = expression => '$' + '{' + expression + '}';
 const setValue = (componentId, property, value) => ({type:'SetValue',componentId,property,value});
 const closePalette = index => [
@@ -308,7 +308,7 @@ function transportIcon(previous, extra){
     ...extra,item:frame(container([{type:'VectorGraphic',source:previous?'trackPrevious':'trackNext',width:20,height:20}],
       {width:'100%',height:'100%',justifyContent:'center',alignItems:'center'}),c.card,{id:visual,width:'100%',height:'100%',borderRadius:23})};
 }
-const lightColours = ['#ffb300','#91a6ed','#ff723d'];
+const lightColours = ['#242427'];
 function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[index], singlePage=false) {
   const temperature=kind==='temperature';
   const id=kind+'-'+index;
@@ -318,7 +318,7 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
   const pagerNavigation = navigation => setValue('studioPages','navigation',navigation);
   const segments = Array.from({length:count},(_,i)=>temperature
     ? ['#a4caff','#c9dfff','#f7f2e5','#ffd58f','#ffad59'][Math.floor(i*5/count)]
-    : index % 3 === 1 ? '#a6adee' : ramp[Math.floor(i*ramp.length/count)]);
+    : ramp[Math.floor(i*ramp.length/count)]);
   return {
     type:'TouchWrapper',id,width:'100%',height:'100%',accessibilityLabel:label+(temperature?' white temperature':kind.startsWith('cover')?' position':' brightness'),
     bind:[{name:'brightness',type:'number',value:level},{name:'startBrightness',type:'number',value:level}],
@@ -328,7 +328,7 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
       {...send(temperature?'temperature':kind.startsWith('cover')?'coverPosition':'light',index,pointerLevel),sequencer:id}],
     onCancel:[pagerNavigation(singlePage?'none':'normal'),setValue(id,'brightness',apl('startBrightness'))],
     
-    item:row([frame({type:'Container'},apl("brightness >= (index + .5) * 100 / 12 ? data : '#35364c'"),
+    item:row([frame({type:'Container'},apl("brightness >= (index + .5) * 100 / 12 ? data : '#2f2f34'"),
       {grow:1,height:'100%',spacing:apl('index ? '+gap+' : 0'),borderRadius:0})],
       {data:segments,width:'100%',height:'100%'})
   };
@@ -388,6 +388,8 @@ async function refreshQuick(state) {
   state.quickStatus=status||{};
 }
 function room(state, demo, gap) {
+  // Hide the Spotify/media block unless this display actually has a Spotify target configured.
+  const showMedia = !state.layout || Boolean(state.layout.spotify_player) || Boolean(state.playbackTargets?.spotify);
   const camera = demo ? '' : web(state.cameraPoster || (!state.layout ? config.cameraStill : ''));
   const cover=web(state.artwork || (demo ? demoMedia[0].image : ''));
   const mediaLabel=state.track||(demo?'Focus mix':'Spotify');
@@ -437,7 +439,7 @@ function room(state, demo, gap) {
           disabled:!action,grow:1,height:'100%',spacing:index?4:0,labelSize:13
         });
       }),{width:'100%',height:'10%'})]:[]),
-      ...(!state.layout||state.layout.camera?[{type:'TouchWrapper',height:'25%',width:'100%',spacing:4,onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
+      ...(!state.layout||state.layout.camera?[{type:'TouchWrapper',height:showMedia?'25%':0,grow:showMedia?0:1,width:'100%',spacing:4,onPress:[!demo && (config.bridge || web(config.camera)) ? send('cameraPlay') : setPage(4)],
         accessibilityLabel:'Open camera',item:frame(container([
           ...(!demo&&state.cameraUrl&&!(state.layout&&state.page===4)?[{type:'Video',id:'x16Preview',source:[{url:state.cameraUrl}],
             position:'absolute',left:0,top:0,width:'100%',height:'100%',
@@ -448,8 +450,8 @@ function room(state, demo, gap) {
           container([camera?picture(camera,{scale:state.layout?.camera_fill_preview?'best-fill':'best-fit'}):center('Camera')],{id:'x16PreviewPoster',
             position:'absolute',left:0,top:0,width:'100%',height:'100%'})
         ],{width:'100%',height:'100%'}),c.card,{width:'100%',height:'100%'})}]:[]),
-      artworkPanel,
-      row([transportIcon(true,{id:'roomPrev',width:'32%',height:'100%'}),button(playbackLabel(state),send('transport','media_play_pause',apl('buttonPlaying')),apl("buttonPlaying ? '#f4b2b8' : '#b7e4bf'"),{id:'roomTransport',bind:[{name:'buttonPlaying',type:'boolean',value:isTransportPlaying(state)===true}],width:'32%',height:'100%',spacing:4}),transportIcon(false,{id:'roomNext',width:'32%',height:'100%',spacing:4})],{width:'100%',height:'9%',spacing:gap})
+      ...(showMedia?[artworkPanel,
+      row([transportIcon(true,{id:'roomPrev',width:'32%',height:'100%'}),button(playbackLabel(state),send('transport','media_play_pause',apl('buttonPlaying')),apl("buttonPlaying ? '#ffcc00' : '#2f2f34'"),{id:'roomTransport',bind:[{name:'buttonPlaying',type:'boolean',value:isTransportPlaying(state)===true}],width:'32%',height:'100%',spacing:4}),transportIcon(false,{id:'roomNext',width:'32%',height:'100%',spacing:4})],{width:'100%',height:'9%',spacing:gap})]:[])
     ],{width:'47%',height:'100%',spacing:gap})
   ],{width:'100%',height:'100%'});
 }
@@ -517,7 +519,7 @@ function spotify(state) {
     button('Back to Room',closeSpotify(),c.purple,{id:'spotifyBack',width:112,height:34,labelSize:15})
   ],{width:'100%',height:49});
   const form=row([
-    frame(search,'#302941',{grow:1,height:38,borderWidth:1,borderColor:'#777193',borderRadius:19}),
+    frame(search,'#242427',{grow:1,height:38,borderWidth:1,borderColor:'#3a3a40',borderRadius:19}),
     button('Search',[setValue('spotifyFeedback','text','Searching…'),setValue('spotifyFeedback','display','normal'),submit],c.gold,
       {id:'spotifySearch',width:78,height:37,spacing:7})
   ],{width:'100%',height:40,spacing:4});
@@ -526,7 +528,7 @@ function spotify(state) {
     {type:'Sequence',grow:1,width:'100%',spacing:5,items:grid}
   ],{id:'spotifyPanel',bind:[{name:'spotifyBusy',type:'boolean',value:false}],width:'100%',height:'100%',
     paddingLeft:13,paddingRight:13,paddingTop:9,paddingBottom:9}),
-  '#272039F0',{width:'52%',minWidth:'52%',height:'96%',borderWidth:1,borderColor:'#777193',borderRadius:17});
+  '#242427F0',{width:'52%',minWidth:'52%',height:'96%',borderWidth:1,borderColor:'#3a3a40',borderRadius:17});
 }
 function camera(demo, state) {
   const video = demo ? '' : web(state.cameraUrl || (!state.layout ? config.camera : ''));
@@ -666,7 +668,7 @@ function view(state,demo,viewport) {
     mainTemplate:{parameters:['data'],items:[frame(container([
       ...(art?[{type:'Image',source:art,scale:'best-fill',align:'top',width:'100vw',height:'100vh',position:'absolute',
         onLoad:[send('wallpaperLoad')],onFail:[send('wallpaperFail')]}]:[]),
-      ...(showClock?[t(clockText(),15,{id:'lab-clock',position:'absolute',top:'1.5vh',left:0,width:'100%',paddingRight:'4vw',textAlign:'right',color:c.soft})]:[]),
+      ...(showClock?[t(clockText(),30,{id:'lab-clock',position:'absolute',top:'0.2vh',left:0,width:'100%',paddingRight:'4vw',textAlign:'right',color:c.white,fontWeight:'bold'})]:[]),
       content,
       t('',13,{display:'none',position:'absolute',left:8,bottom:5,color:c.soft,id:'panel-status',maxLines:1,height:18,width:'98%'})
     ],{width:'100%',height:'100%',paddingLeft:8,paddingRight:8,paddingTop:art?logoBand:4,paddingBottom:4}),state.layout&&start===4?'#000000':c.ink,{width:'100vw',height:'100vh',borderRadius:0})]},
