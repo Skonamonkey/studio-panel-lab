@@ -24,6 +24,11 @@ const demoMedia = [
   { name: 'After hours', subtitle: 'Sample playlist', image: photos[2] }
 ];
 const c = { ink: '#100d15', card: '#251c32', white: '#f5efff', soft: '#cfc3e2', gold: '#ffb13f', purple: '#a9a7ef', coral: '#ff805f' };
+// Wallpaper is served from Home Assistant's public /local/ path (no auth needed on the Echo).
+const wallpaperPath='/local/studio-panel-bg.jpg';
+// Vertical space reserved for the wallpaper's logo band, so cards never cover it.
+const logoBand='12vh';
+const clockText=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
 const env = process.env;
 const entity = value => typeof value === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(value) ? value : '';
 const list = value => (value || '').split(',').map(s => s.trim());
@@ -597,6 +602,10 @@ function view(state,demo,viewport) {
   const height=(viewport?.currentPixelHeight||600)*160/(viewport?.dpi||160);
   const gap=Math.max(4,Math.min(9,(height-82)*0.012));
   const start=state.page;
+  // Wallpaper + clock only make sense against a live bridge (and not over fullscreen camera).
+  const wallpaper=(!demo&&config.bridge&&web(config.base))?web(config.base.replace(/\/+$/,'')+wallpaperPath):'';
+  const art=wallpaper&&!(state.layout&&start===4)?wallpaper:'';
+  const showClock=!demo&&config.bridge&&!(state.layout&&start===4);
   const photoAuto={type:'AutoPage',componentId:'studioPhotos',duration:state.photoDelay||10000,sequencer:'photoCycle'};
   const order=pageOrder(state);
   const pageIndex=slot=>order.indexOf(slot);
@@ -653,9 +662,11 @@ function view(state,demo,viewport) {
       type:'AVG',version:'1.0',width:24,height:24,items:[{type:'path',pathData,fill}]
     }])),
     mainTemplate:{parameters:['data'],items:[frame(container([
+      ...(art?[{type:'Image',source:art,scale:'best-fill',align:'top',width:'100vw',height:'100vh',position:'absolute'}]:[]),
+      ...(showClock?[t(clockText(),15,{id:'lab-clock',position:'absolute',top:'1.5vh',left:0,width:'100%',paddingRight:'4vw',textAlign:'right',color:c.soft})]:[]),
       content,
       t('',13,{display:'none',position:'absolute',left:8,bottom:5,color:c.soft,id:'panel-status',maxLines:1,height:18,width:'98%'})
-    ],{width:'100%',height:'100%',paddingLeft:8,paddingRight:8,paddingTop:4,paddingBottom:4}),state.layout&&start===4?'#000000':c.ink,{width:'100vw',height:'100vh',borderRadius:0})]},
+    ],{width:'100%',height:'100%',paddingLeft:8,paddingRight:8,paddingTop:art?logoBand:4,paddingBottom:4}),state.layout&&start===4?'#000000':c.ink,{width:'100vw',height:'100vh',borderRadius:0})]},
     onDisplayStateChange:!demo&&config.bridge?[{...send('panelPresence',apl('event.displayState')),sequencer:'panelPresence'}]:[],
     ...(!demo&&config.bridge?{handleTick:[{minimumDelay:3000,commands:[{...send('artworkTick',apl('displayState')),sequencer:'artworkRefresh'}]}]}:{}),
   };
@@ -1444,7 +1455,8 @@ exports.handler=async envelope=>{
           }]}};
         }
       }
-      const commands=pageOrder(state).includes(0)?[...speakerCommands(state),...quickCommands(state)]:[];
+      const commands=[setValue('lab-clock','text',clockText())];
+      if(pageOrder(state).includes(0))commands.push(...speakerCommands(state),...quickCommands(state));
       commands.push(...await renewCameraPreview(state,visibility,page));
       if (visibility === 'foreground' && page === 0 && Array.isArray(state.levels)) {
         commands.push(...await refreshLightMeters(state));
