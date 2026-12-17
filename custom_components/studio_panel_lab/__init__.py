@@ -503,11 +503,11 @@ class PanelView(HomeAssistantView):
             raise web.HTTPBadGateway() from exc
 
     async def history_stat(self, request):
-        """Serve a downsampled series for a stat.
+        """Serve a downsampled series for one stat's entity.
 
-        panel's own endpoints - so the integration reads the recorder on its behalf.
+        The skill cannot read HA's core /api/history/ - its key is only valid for the panel's own
+        endpoints - so the integration reads the recorder on its behalf.
         """
-        # own endpoints - so the integration reads the recorder and returns a small series.
         entity = request.query.get("entity", "")
         try:
             hours = max(1, min(48, int(request.query.get("hours", "6"))))
