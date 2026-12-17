@@ -352,8 +352,28 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
       {...(useColour?{}:{data:segments}),width:'100%',height:'100%'})
   };
 }
+// Climate (heater/TRV) support: colour-coded by what the unit is actually doing.
+const climateColour = action => action==='heating' ? '#ff7043'
+  : action==='cooling' ? '#4fa3ff'
+  : action==='drying' ? '#ffcc00'
+  : action==='fan' ? '#7fb3d5'
+  : '#2f2f34';
+const fmtTemp = value => Number.isFinite(Number(value)) ? (Math.round(Number(value)*10)/10)+'°' : '--';
+function climateInfo(result){
+  const a=result?.attributes||{};
+  return {current:a.current_temperature, target:a.temperature, action:a.hvac_action,
+    min:a.min_temp, max:a.max_temp, modes:a.hvac_modes||[], state:result?.state};
+}
 function lightRow(state, index, level, gap) {
   const slot=roomSlots(state)[index];
+  if(slot?.entity_id?.startsWith('climate.')){
+    const info=(state.climate||[])[index]||{};
+    const now=Number.isFinite(Number(info.current))?Math.round(Number(info.current))+'°':'';
+    const card=button(safe(slot.label)+(now?'\n'+now:''),openPalette(index),climateColour(info.action),
+      {id:'lightPower-'+index,width:'100%',height:'100%',labelSize:16});
+    card.item.borderRadius=12;
+    return row([card],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
+  }
   const cover=slot.entity_id?.startsWith('cover.');
   const isSwitch=slot.entity_id?.startsWith('switch.');
   const hasSlider=!isSwitch&&(!cover||state.coverCapabilities?.[index]?.position);
@@ -593,6 +613,21 @@ function palette(state,index) {
     item:container([frame(container(items,{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:10,paddingBottom:10}),
       c.card,{width:'66%',height:'84%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})],
       {width:'100%',height:'100%',justifyContent:'center',alignItems:'center',backgroundColor:'#99000000'})});
+  if(slot.entity_id?.startsWith('climate.')){
+    const info=(state.climate||[])[index]||{};
+    const modes=(info.modes||[]).slice(0,4).map(mode=>
+      button(mode.charAt(0).toUpperCase()+mode.slice(1),send('climateMode',index,mode),c.purple,
+        {grow:1,height:'100%',labelSize:14}));
+    return shell([
+      t(safe(slot.label),24),
+      t('Now '+fmtTemp(info.current),18,{color:c.soft}),
+      row([button('−',send('climateStep',index,-1),c.purple,{width:78,height:64}),
+        t(fmtTemp(info.target),30,{id:'climateTarget-'+index,grow:1,textAlign:'center'}),
+        button('+',send('climateStep',index,1),c.purple,{width:78,height:64})],{width:'100%',height:66,spacing:10}),
+      ...(modes.length?[row(modes,{width:'100%',height:52,spacing:8})]:[]),
+      button('Back to controls',closePalette(index),c.purple,{id:'paletteBack-'+index,width:190,height:42})
+    ]);
+  }
   if(slot.entity_id?.startsWith('cover.')){
     const features=state.coverCapabilities?.[index]||{};
     const buttons=[['Open','open_cover','open'],['Stop','stop_cover','stop'],['Close','close_cover','close']]
@@ -723,6 +758,7 @@ function setLayoutControlState(state,lights){
     return {open:Boolean(flags&1),close:Boolean(flags&2),position:Boolean(flags&4),stop:Boolean(flags&8),pending:!result||result.state==='unavailable'||result.state==='unknown'};
   });
   state.lightHex=lights.map(result=>lightHex(result));
+  state.climate=lights.map((result,index)=>roomSlots(state)[index]?.entity_id?.startsWith('climate.')?climateInfo(result):null);
   state.levels=lights.map((result,index)=>roomSlots(state)[index]?.entity_id?.startsWith('cover.')
     ? bounded(result?.attributes?.current_position??(result?.state==='open'?100:0))
     : result?.state==='on'?bounded((result.attributes?.brightness??255)*100/255):0);
@@ -734,6 +770,14 @@ async function refreshLightMeters(state) {
   const previous = state.levels.slice();
   const commands = [];
   const levels = updates.map((result, index) => {
+    if (slots[index]?.entity_id?.startsWith('climate.')) {
+      const info=climateInfo(result);
+      (state.climate??=[])[index]=info;
+      const now=Number.isFinite(Number(info.current))?Math.round(Number(info.current))+'°':'';
+      commands.push(setValue('lightPower-'+index+'-label','text',safe(slots[index].label)+(now?'\n'+now:'')),
+        setValue('lightPower-'+index+'-surface','backgroundColor',climateColour(info.action)));
+      return previous[index];
+    }
     if (!result || !['on', 'off'].includes(result.state) ||
         !slots[index]?.entity_id?.startsWith('light.')) return previous[index];
     const level = result.state === 'on' ? bounded((result.attributes?.brightness ?? 255) * 100 / 255) : 0;
@@ -1437,6 +1481,24 @@ exports.handler=async envelope=>{
     const commands=updated?state.photoSources.map((url,index)=>setValue('studioPhoto-'+index,'source',url)):[];
     commands.push(setPage(0,'studioPhotos'));
     return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands}]}};
+  }
+  if((args[0]==='climateStep'||args[0]==='climateMode')&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
+    const index=args[1], slot=roomSlots(state)[index], info=(state.climate||[])[index]||{};
+    if(slot?.entity_id?.startsWith('climate.')&&!demo&&config.bridge){
+      try{
+        if(args[0]==='climateStep'){
+          const base=Number(info.target)||20;
+          const next=Math.max(Number(info.min)||5,Math.min(Number(info.max)||35,base+(args[2]<0?-0.5:0.5)));
+          await service('climate','set_temperature',{entity_id:slot.entity_id,temperature:next},state.deviceQuery);
+          info.target=next;
+        }else{
+          await service('climate','set_hvac_mode',{entity_id:slot.entity_id,hvac_mode:args[2]},state.deviceQuery);
+        }
+      }catch(error){console.warn('HA Dashboard climate action failed',error.status||error.name);}
+      (state.climate??=[])[index]=info;
+    }
+    return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands:[
+      setValue('climateTarget-'+index,'text',fmtTemp(info.target))]}]}};
   }
   if(args[0]==='cameraAudio'&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
     state.cameraAudioMuted=!camMuted(state);

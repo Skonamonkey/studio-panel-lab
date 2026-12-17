@@ -49,7 +49,7 @@ function withoutColours(value){
 }
 // Internal bookkeeping carried in session state (not presentation): when a level was set locally,
 // and the per-slot display colour derived from each light's state.
-const INTERNAL_STATE=new Set(['localLevelAt','lightHex']);
+const INTERNAL_STATE=new Set(['localLevelAt','lightHex','climate']);
 function withoutInternalState(value){
  if(Array.isArray(value))return value.map(withoutInternalState);
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value)

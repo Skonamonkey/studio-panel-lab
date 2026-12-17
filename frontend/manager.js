@@ -492,7 +492,7 @@ class StudioPanelLabManager extends HTMLElement {
       const order = [...layout.pages, ...[1,2,3].filter(page=>!layout.pages.includes(page))];
       fields.innerHTML = `<p>${escapeHtml(states[echo]?.attributes.friendly_name || echo)}</p>
         ${config.inherited ? '<p>This display uses the shared layout. Saving here gives it its own layout.</p>' : ''}
-        <h2>Room controls</h2>${slots('controls',['light','cover','switch'])}
+        <h2>Room controls</h2>${slots('controls',['light','cover','switch','climate'])}
         <h2>Quick buttons</h2>
         <p>Choose up to three actions above the camera. Choose Lock or Unlock permissions for each lock, then save the layout.</p>
         ${slots('quick_actions',['lock','script','scene','input_button'],3)}

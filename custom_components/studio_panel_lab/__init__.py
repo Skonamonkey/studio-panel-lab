@@ -82,6 +82,8 @@ SPOTIFY_ACTIONS = (
 )
 FIELDS = {
     ("light", "turn_on"): {"brightness_pct", "rgb_color", "color_temp_kelvin"},
+    ("climate", "set_temperature"): {"temperature"},
+    ("climate", "set_hvac_mode"): {"hvac_mode"},
     ("media_player", "volume_set"): {"volume_level"},
     ("spotifyplus", "get_playlist_favorites"): {"limit"},
     ("spotifyplus", "get_player_recent_tracks"): {"limit"},
@@ -95,6 +97,7 @@ FIELDS = {
 }
 STATE_FIELDS = {
     "current_position", "supported_features", "brightness", "color_temp_kelvin", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin",
+    "rgb_color", "current_temperature", "temperature", "hvac_action", "hvac_modes", "min_temp", "max_temp", "temperature_unit",
     "media_title", "media_artist", "media_album_name", "volume_level", "source", "media_content_id",
 }
 
@@ -903,6 +906,8 @@ class PanelView(HomeAssistantView):
             ("light", "turn_on"), ("light", "turn_off"), ("switch", "turn_on"), ("switch", "turn_off"),
             ("cover", "open_cover"), ("cover", "close_cover"), ("cover", "stop_cover"),
             ("cover", "set_cover_position"), ("script", "turn_on"),
+            ("climate", "set_temperature"), ("climate", "set_hvac_mode"),
+            ("climate", "turn_on"), ("climate", "turn_off"),
         }
         if kind != "services" or action_key not in self.allowed and action_key not in configurable and not display_media:
             raise web.HTTPNotFound()
@@ -1122,7 +1127,7 @@ async def async_setup(hass, config):
             pages = layout["pages"]
             players = [layout.get(field) for field in ("spotify_player", "volume_player")]
             if (len(controls) > 6 or len(scripts) > 6 or len(quick) > 3 or not pages or len(set(pages)) != len(pages)
-                or not all(item["entity_id"].split(".")[0] in {"light", "cover", "switch"} for item in controls)
+                or not all(item["entity_id"].split(".")[0] in {"light", "cover", "switch", "climate"} for item in controls)
                 or not all(item["entity_id"].startswith("script.") for item in scripts)
                 or camera and (not settings.get("allow_camera_snapshot") or not camera.startswith("camera."))
                 or not all(item["entity_id"].split(".", 1)[0] in QUICK_DOMAINS for item in quick)
