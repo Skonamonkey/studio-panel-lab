@@ -189,9 +189,7 @@ class CameraRendition:
                         source = "http://127.0.0.1:8123" + path
                         input_flags = ("-live_start_index", "-1")
                     else:
-                        input_flags = (("-rtsp_transport", "tcp", "-timeout", "10000000",
-                                         "-fflags", "nobuffer", "-flags", "low_delay")
-                                        if scheme in {"rtsp", "rtsps"} else ("-rw_timeout", "10000000"))
+                        input_flags = ("-rtsp_transport", "tcp", "-timeout", "10000000") if scheme in {"rtsp", "rtsps"} else ("-rw_timeout", "10000000")
                 except (HomeAssistantError, web.HTTPException, ValueError) as exc:
                     self.phase = "Home Assistant camera source unavailable"
                     raise web.HTTPBadGateway() from exc
@@ -215,10 +213,10 @@ class CameraRendition:
                         + "fps=20,scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2",
                         "-c:v", "libx264", "-profile:v", "baseline", "-level:v", "3.1",
                         "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-tune", "zerolatency",
-                        "-g", "20", "-sc_threshold", "0", "-maxrate", "1400k", "-bufsize", "1400k",
+                        "-g", "40", "-sc_threshold", "0", "-maxrate", "1400k", "-bufsize", "2800k",
                         "-c:a", "aac", "-b:a", "32k", "-f", "hls",
-                        "-hls_time", "1", "-hls_start_number_source", "epoch", "-hls_list_size", "5",
-                        "-hls_delete_threshold", "6", "-hls_segment_type", "mpegts",
+                        "-hls_time", "2", "-hls_start_number_source", "epoch", "-hls_list_size", "10",
+                        "-hls_delete_threshold", "12", "-hls_segment_type", "mpegts",
                         "-hls_flags", "delete_segments+independent_segments+temp_file+omit_endlist+program_date_time",
                         "-hls_segment_filename", "x16-%09d.ts", "x16-live.m3u8",
                         cwd=self.directory.name, stdout=asyncio.subprocess.DEVNULL,
