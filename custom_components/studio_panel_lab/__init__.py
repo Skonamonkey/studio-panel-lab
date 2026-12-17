@@ -1097,6 +1097,7 @@ async def async_setup(hass, config):
             vol.Optional("camera_rotation", default="auto"): vol.In(ROTATIONS),
             vol.Optional("camera_dewarp", default=False): bool,
             vol.Optional("camera_fill_preview", default=False): bool,
+            vol.Optional("camera_muted", default=True): bool,
             vol.Optional("spotify_player"): vol.Any(None, cv.entity_id),
             vol.Optional("spotify_connect_name"): vol.All(str, vol.Length(max=128)),
             vol.Optional("volume_player"): vol.Any(None, cv.entity_id),

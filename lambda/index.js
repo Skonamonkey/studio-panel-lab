@@ -30,6 +30,8 @@ const c = { ink: '#0b0b0d', card: '#242427', white: '#ffffff', soft: '#9a9aa2', 
 const wallpaperSource='/local/studio-panel-bg.jpg';
 // Vertical space reserved for the wallpaper's logo band, so cards never cover it.
 const logoBand='12vh';
+// Per-display camera audio. Muted unless the layout explicitly enables it.
+const camMuted = state => !(state.layout && state.layout.camera_muted === false);
 const clockText=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
 const env = process.env;
 const entity = value => typeof value === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(value) ? value : '';
@@ -122,7 +124,7 @@ async function renewCameraPreview(state,visibility,page){
   if(!live?.video)return [];
   state.cameraUrl=live.video;
   state.cameraPoster=live.poster||state.cameraPoster;
-  return [{type:'PlayMedia',componentId:'x16Preview',audioTrack:'none',source:[{url:live.video}]}];
+  return [{type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',source:[{url:live.video}]}];
 }
 async function getCamera(state){
   const result=await ha('/api/camera/x16'+(state?.deviceQuery||''));
@@ -443,7 +445,7 @@ function room(state, demo, gap) {
         accessibilityLabel:'Open camera',item:frame(container([
           ...(!demo&&state.cameraUrl&&!(state.layout&&state.page===4)?[{type:'Video',id:'x16Preview',source:[{url:state.cameraUrl}],
             position:'absolute',left:0,top:0,width:'100%',height:'100%',
-            autoplay:[0,3].includes(state.page)&&!state.cameraPlay,audioTrack:'none',scale:state.layout?.camera_fill_preview?'best-fill':'best-fit',
+            autoplay:[0,3].includes(state.page)&&!state.cameraPlay,audioTrack:camMuted(state)?'none':'foreground',scale:state.layout?.camera_fill_preview?'best-fill':'best-fit',
             onPlay:[setValue('x16PreviewPoster','display','none')],
             onTrackFail:[setValue('x16PreviewPoster','display','normal'),
               {...send('cameraPreviewReturn'),delay:5000,sequencer:'cameraPreviewRetry'}]}]:[]),
@@ -537,7 +539,7 @@ function camera(demo, state) {
   const poster = demo ? '' : web(state.cameraPoster || (!state.layout ? config.cameraStill : ''));
   if(video && play) {
     return container([
-      {type:'Video',id:'studioCamera',source:[{url:video}],width:'100%',height:'100%',autoplay:true,audioTrack:'none',scale:'best-fit',
+      {type:'Video',id:'studioCamera',source:[{url:video}],width:'100%',height:'100%',autoplay:true,audioTrack:camMuted(state)?'none':'foreground',scale:'best-fit',
         transform:[{scale:Math.max(100,Math.min(200,Number(state.layout?.camera_zoom)||100))/100}],
         onPlay:[setValue('cameraStatus','text',title+' · Live')],
         onTrackFail:[setValue('cameraStatus','text','Reconnecting…'),{...send('cameraFallback',apl('event.errorCode')),delay:2000,sequencer:'cameraFallback'}]},
@@ -1385,7 +1387,7 @@ exports.handler=async envelope=>{
     if(state.layout&&state.page===4)return {version:'1.0',sessionAttributes:{panel:state},response:{}};
     const live=await getCamera(state).catch(()=>null);
     if(live?.video)state.cameraUrl=live.video;
-    const commands=state.cameraUrl?[{type:'PlayMedia',componentId:'x16Preview',audioTrack:'none',source:[{url:state.cameraUrl}]}]:[];
+    const commands=state.cameraUrl?[{type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',source:[{url:state.cameraUrl}]}]:[];
     return {version:'1.0',sessionAttributes:{panel:state},response:{directives:commands.length?[
       {type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands}]:[]}};
   }
