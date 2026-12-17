@@ -115,25 +115,6 @@ function ha(path, data, timeout=3300) {
     req.on('error',reject);req.end(body||undefined);
   });
 }
-// The recorder/history endpoints live at HA's own /api/, NOT under /api/studio_panel_lab/ - and
-// ha() rewrites every leading /api/ - so history needs its own request path.
-function haCore(path, timeout=8000){
-  return new Promise((resolve,reject)=>{
-    const root=web(config.base);
-    if(!root)return reject(new Error('Invalid Home Assistant URL'));
-    const url=new URL(path,root);
-    const req=https.request(url,{method:'GET',headers:{Authorization:'Bearer '+config.token}},res=>{
-      if(res.statusCode<200||res.statusCode>299){res.resume();reject(new Error('Home Assistant request failed'));return;}
-      let content='';res.setEncoding('utf8');
-      res.on('data',part=>{content+=part;if(content.length>400000)res.destroy(new Error('Response too large'));});
-      res.on('error',reject);
-      res.on('end',()=>{try{resolve(JSON.parse(content));}catch(e){reject(e);}});
-    });
-    const deadline=setTimeout(()=>req.destroy(new Error('Home Assistant timed out')),timeout);
-    req.once('close',()=>clearTimeout(deadline));
-    req.on('error',reject);req.end();
-  });
-}
 // A bar-strip history graph. Bars rather than a line: APL has no path drawing we can rely on
 // across Silk versions, and a strip of frames renders everywhere.
 function sparkline(values,colour,id){
@@ -147,15 +128,14 @@ function sparkline(values,colour,id){
 async function loadHistory(state){
   const slot=(state.layout?.stats||[])[0];
   if(!slot?.entity_id||demo||!config.bridge)return false;
-  const start=new Date(Date.now()-6*3600*1000).toISOString();
-  const result=await haCore('/api/history/period/'+start
-    +'?filter_entity_id='+encodeURIComponent(slot.entity_id)+'&minimal_response&no_attributes').catch(()=>null);
-  const series=Array.isArray(result)?result[0]:null;
-  if(!Array.isArray(series))return false;
-  const values=series.map(row=>Number(row.state)).filter(Number.isFinite);
+  // The integration serves this: the skill's key is only valid for the panel's own endpoints, so
+  // reading HA's core /api/history/ directly returns 401.
+  const sep=(state.deviceQuery||'').includes('?')?'&':'?';
+  const result=await ha('/api/history/stat'+(state.deviceQuery||'')+sep
+    +'entity='+encodeURIComponent(slot.entity_id)+'&hours=6').catch(()=>null);
+  const values=Array.isArray(result?.points)?result.points.map(Number).filter(Number.isFinite):[];
   if(values.length<2)return false;
-  const step=Math.max(1,Math.ceil(values.length/24));
-  (state.history??={})[slot.entity_id]=values.filter((_,index)=>index%step===0).slice(-24);
+  (state.history??={})[slot.entity_id]=values.slice(-24);
   state.historyLoadedAt=Date.now();
   return true;
 }
