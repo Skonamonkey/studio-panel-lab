@@ -79,6 +79,10 @@ class RecoveryGuard:
         self.startup_until = time.monotonic() + 90
         self.startup_rearmed = False
         self.last_rearm = {}
+        # Consecutive launch requests that produced no fresh check-in. A single launch can be
+        # swallowed if the Echo is busy - most obviously just after a timer or alarm, when it is
+        # still showing the timer UI - so retry a couple of times before tripping the breaker.
+        self.attempts = {}
 
     async def setup(self):
         saved = await self.store.async_load() or {}
@@ -271,6 +275,7 @@ class RecoveryGuard:
         changed = echo in self.pending or echo in self.blocked
         self.pending.pop(echo, None)
         self.blocked.pop(echo, None)
+        self.attempts.pop(echo, None)
         if changed:
             await self.save()
 
@@ -341,7 +346,14 @@ class RecoveryGuard:
                 return
             if echo in self.pending:
                 if time.time() - self.pending[echo] >= 90:
-                    await self.block(echo, 'Alexa did not return a fresh dashboard check-in after the last launch request.')
+                    attempts = self.attempts.get(echo, 0) + 1
+                    self.attempts[echo] = attempts
+                    if attempts >= 3:
+                        await self.block(echo, 'Alexa did not return a fresh dashboard check-in after three launch requests.')
+                    else:
+                        # Clear pending so the next tick sends another launch request.
+                        self.pending.pop(echo, None)
+                        await self.save()
                 return
             # Record before calling Alexa, so concurrent/repeating watchdogs cannot repeat it.
             self.pending[echo] = time.time()
