@@ -295,6 +295,20 @@ function playUri(state,uri){
   },state.deviceQuery);
 }
 const ramp = ['#ffe680','#ffdb4d','#ffcc00','#e6b800','#cc9f00'];
+const whiteRamp = ['#a4caff','#c9dfff','#f7f2e5','#ffd58f','#ffad59'];
+// The colour a light is actually showing, for the level bars.
+function lightHex(result){
+  const a=result?.attributes||{};
+  const rgb=a.rgb_color;
+  if(Array.isArray(rgb)&&rgb.length>=3)
+    return '#'+rgb.slice(0,3).map(v=>Math.max(0,Math.min(255,Math.round(Number(v)||0))).toString(16).padStart(2,'0')).join('');
+  if(Number.isFinite(a.color_temp_kelvin)){
+    const min=a.min_color_temp_kelvin||2700,max=a.max_color_temp_kelvin||5500;
+    const ratio=max>min?Math.max(0,Math.min(1,(a.color_temp_kelvin-min)/(max-min))):0.5;
+    return whiteRamp[Math.min(4,Math.floor(ratio*5))];
+  }
+  return c.gold;
+}
 const apl = expression => '$' + '{' + expression + '}';
 const setValue = (componentId, property, value) => ({type:'SetValue',componentId,property,value});
 const closePalette = index => [
@@ -311,7 +325,7 @@ function transportIcon(previous, extra){
       {width:'100%',height:'100%',justifyContent:'center',alignItems:'center'}),c.card,{id:visual,width:'100%',height:'100%',borderRadius:23})};
 }
 const lightColours = ['#242427'];
-function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[index], singlePage=false) {
+function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[index], singlePage=false, colour=c.gold) {
   const temperature=kind==='temperature';
   const id=kind+'-'+index;
   const count = 12;
@@ -321,18 +335,21 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
   const segments = Array.from({length:count},(_,i)=>temperature
     ? ['#a4caff','#c9dfff','#f7f2e5','#ffd58f','#ffad59'][Math.floor(i*5/count)]
     : ramp[Math.floor(i*ramp.length/count)]);
+  const useColour = !temperature && (kind==='brightness'||kind==='paletteBrightness');
+  const trackBind=[{name:'brightness',type:'number',value:level},{name:'startBrightness',type:'number',value:level}];
+  if(useColour)trackBind.push({name:'lightColour',type:'color',value:colour});
   return {
     type:'TouchWrapper',id,width:'100%',height:'100%',accessibilityLabel:label+(temperature?' white temperature':kind.startsWith('cover')?' position':' brightness'),
-    bind:[{name:'brightness',type:'number',value:level},{name:'startBrightness',type:'number',value:level}],
+    bind:trackBind,
     onDown:[pagerNavigation('none'),setValue(id,'startBrightness',apl('brightness')),previewLevel],
     onMove:[previewLevel],
     onUp:[previewLevel,pagerNavigation(singlePage?'none':'normal'),
       {...send(temperature?'temperature':kind.startsWith('cover')?'coverPosition':'light',index,pointerLevel),sequencer:id}],
     onCancel:[pagerNavigation(singlePage?'none':'normal'),setValue(id,'brightness',apl('startBrightness'))],
     
-    item:row([frame({type:'Container'},apl("brightness >= (index + .5) * 100 / 12 ? data : '#2f2f34'"),
+    item:row([frame({type:'Container'},apl("brightness >= (index + .5) * 100 / 12 ? "+(useColour?'lightColour':'data')+" : '#2f2f34'"),
       {grow:1,height:'100%',spacing:apl('index ? '+gap+' : 0'),borderRadius:0})],
-      {data:segments,width:'100%',height:'100%'})
+      {...(useColour?{}:{data:segments}),width:'100%',height:'100%'})
   };
 }
 function lightRow(state, index, level, gap) {
@@ -350,7 +367,7 @@ function lightRow(state, index, level, gap) {
     label,
     ...(hasSlider?[
       frame({type:'Container'},'#080709',{width:'1.6%',height:'100%',borderRadius:0}),
-      container([brightnessTrack(index,level,gap,cover?'coverPosition':'brightness',slot.label,singlePage)],
+      container([brightnessTrack(index,level,gap,cover?'coverPosition':'brightness',slot.label,singlePage,state.lightHex?.[index])],
         {width:'69.4%',height:'100%'})
     ]:[])
   ],{width:'100%',height:0,grow:1,spacing:index?gap+2:0});
@@ -604,7 +621,7 @@ function palette(state,index) {
   })):[];
   return shell([
     t(safe(slot.label),24),...colours,labels('Brightness',''),
-    container([brightnessTrack(index,brightness,5,'paletteBrightness',slot.label,singlePage)],{width:'100%',height:light.rgb?54:82}),
+    container([brightnessTrack(index,brightness,5,'paletteBrightness',slot.label,singlePage,state.lightHex?.[index])],{width:'100%',height:light.rgb?54:82}),
     ...(temperature?[labels('Cool white','Warm white'),
       container([brightnessTrack(index,light.level??50,5,'temperature',slot.label,singlePage)],{width:'100%',height:light.rgb?54:82})]:[]),
     button('Back to lights',closePalette(index),c.purple,{id:'paletteBack-'+index,width:170,height:42,spacing:10})
@@ -705,6 +722,7 @@ function setLayoutControlState(state,lights){
     const flags=result?.attributes?.supported_features||0;
     return {open:Boolean(flags&1),close:Boolean(flags&2),position:Boolean(flags&4),stop:Boolean(flags&8),pending:!result||result.state==='unavailable'||result.state==='unknown'};
   });
+  state.lightHex=lights.map(result=>lightHex(result));
   state.levels=lights.map((result,index)=>roomSlots(state)[index]?.entity_id?.startsWith('cover.')
     ? bounded(result?.attributes?.current_position??(result?.state==='open'?100:0))
     : result?.state==='on'?bounded((result.attributes?.brightness??255)*100/255):0);
@@ -721,6 +739,12 @@ async function refreshLightMeters(state) {
     const level = result.state === 'on' ? bounded((result.attributes?.brightness ?? 255) * 100 / 255) : 0;
     // A group light reports its members' average, which lags well behind a change we just made.
     // Keep showing the value we set until Home Assistant confirms it (or the window expires).
+    const hex = lightHex(result);
+    if ((state.lightHex || [])[index] !== hex) {
+      (state.lightHex ??= [])[index] = hex;
+      commands.push(setValue('brightness-' + index, 'lightColour', hex),
+        setValue('paletteBrightness-' + index, 'lightColour', hex));
+    }
     const pending = Date.now() - ((state.localLevelAt || [])[index] || 0) < 45000;
     if (pending && Math.abs(level - previous[index]) > 2) return previous[index];
     commands.push(setValue('brightness-' + index, 'brightness', level),
