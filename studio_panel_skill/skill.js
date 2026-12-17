@@ -349,7 +349,7 @@ function brightnessTrack(index, level, gap, kind='brightness', label=lightNames[
     
     item:row([frame({type:'Container'},apl("brightness >= (index + .5) * 100 / 12 ? "+(useColour?'lightColour':'data')+" : '#2f2f34'"),
       {grow:1,height:'100%',spacing:apl('index ? '+gap+' : 0'),borderRadius:0})],
-      {...(useColour?{}:{data:segments}),width:'100%',height:'100%'})
+      {data:segments,width:'100%',height:'100%'})
   };
 }
 // Climate (heater/TRV) support: colour-coded by what the unit is actually doing.
@@ -611,9 +611,14 @@ function palette(state,index) {
   // Pop-over shell: dimmed backdrop with a centred card, so the page stays visible behind it.
   const shell = items => ({type:'TouchWrapper',id:'palette-'+index,display:'none',position:'absolute',
     top:0,left:0,width:'100%',height:'100%',
-    onPress:[setValue('palette-'+index,'display','normal')],
-    item:container([frame(container(items,{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:10,paddingBottom:10}),
-      c.card,{width:'66%',height:'84%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})],
+    onPress:closePalette(index),
+    item:container([{type:'TouchWrapper',
+      onPress:[setValue('palette-'+index,'display','normal')],
+      item:frame(container([
+        row([t('',12,{grow:1}),button('Close',closePalette(index),c.purple,{id:'paletteClose-'+index,width:88,height:32,labelSize:14})],{width:'100%',height:34}),
+        ...items
+      ],{width:'100%',height:'100%',paddingLeft:14,paddingRight:14,paddingTop:4,paddingBottom:8}),
+      c.card,{width:'72%',height:'92%',borderRadius:18,borderWidth:1,borderColor:'#3a3a40'})}],
       {width:'100%',height:'100%',justifyContent:'center',alignItems:'center',backgroundColor:'#99000000'})});
   if(slot.entity_id?.startsWith('climate.')){
     const info=(state.climate||[])[index]||{};
