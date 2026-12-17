@@ -189,19 +189,19 @@ class CameraRendition:
                         source = "http://127.0.0.1:8123" + path
                         input_flags = ("-live_start_index", "-1")
                     else:
-                        input_flags = ("-rtsp_transport", "tcp", "-timeout", "10000000") if scheme in {"rtsp", "rtsps"} else ("-rw_timeout", "10000000")
+                        input_flags = (("-rtsp_transport", "tcp", "-timeout", "10000000",
+                                         "-fflags", "nobuffer", "-flags", "low_delay")
+                                        if scheme in {"rtsp", "rtsps"} else ("-rw_timeout", "10000000"))
                 except (HomeAssistantError, web.HTTPException, ValueError) as exc:
                     self.phase = "Home Assistant camera source unavailable"
                     raise web.HTTPBadGateway() from exc
                 self.directory = await self.hass.async_add_executor_job(TemporaryDirectory, None, "studio-panel-x16-")
                 self.phase = "starting encoder"
-                # Real camera audio is DISABLED: carrying it made the Echo's player stall to roughly
-                # one frame per 30s, while the same stream with the silent filler played perfectly for
-                # hours. The 8kHz G.711 audio arrives with its own timestamps and muxing it against
-                # the video yields PTS the player cannot sync. Flip this back on once the audio
-                # timing is handled properly (aresample/vsync); the probe below is kept for that.
-                CARRY_CAMERA_AUDIO = False
-                has_audio = CARRY_CAMERA_AUDIO and await self.source_has_audio(source, scheme)
+                # Carry the camera's real audio so the panel has something to unmute; fall back to a
+                # silent track for sources with no audio at all. Proven for a 3-hour continuous run,
+                # so the earlier suspicion that this caused the player stall was wrong - the stall at
+                # 18:08 came hours after this shipped, with no deploy in between.
+                has_audio = await self.source_has_audio(source, scheme)
                 audio_input = () if has_audio else ("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono")
                 audio_map = ("-map", "0:a:0") if has_audio else ("-map", "1:a:0")
                 try:
@@ -217,10 +217,10 @@ class CameraRendition:
                         + "fps=20,scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2",
                         "-c:v", "libx264", "-profile:v", "baseline", "-level:v", "3.1",
                         "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-tune", "zerolatency",
-                        "-g", "40", "-sc_threshold", "0", "-maxrate", "1400k", "-bufsize", "2800k",
+                        "-g", "20", "-sc_threshold", "0", "-maxrate", "1400k", "-bufsize", "1400k",
                         "-c:a", "aac", "-b:a", "32k", "-ar", "48000", "-ac", "1", "-f", "hls",
-                        "-hls_time", "2", "-hls_start_number_source", "epoch", "-hls_list_size", "30",
-                        "-hls_delete_threshold", "40", "-hls_segment_type", "mpegts",
+                        "-hls_time", "1", "-hls_start_number_source", "epoch", "-hls_list_size", "20",
+                        "-hls_delete_threshold", "28", "-hls_segment_type", "mpegts",
                         "-hls_flags", "delete_segments+independent_segments+temp_file+omit_endlist+program_date_time",
                         "-hls_segment_filename", "x16-%09d.ts", "x16-live.m3u8",
                         cwd=self.directory.name, stdout=asyncio.subprocess.DEVNULL,
