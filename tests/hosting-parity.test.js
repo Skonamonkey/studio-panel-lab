@@ -47,6 +47,13 @@ function withoutColours(value){
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,withoutColours(item)]));
  return value;
 }
+// localLevelAt is internal bookkeeping (when a level was set locally), not presentation.
+function withoutLocalLevelAt(value){
+ if(Array.isArray(value))return value.map(withoutLocalLevelAt);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value)
+  .filter(([key])=>key!=='localLevelAt').map(([key,item])=>[key,withoutLocalLevelAt(item)]));
+ return value;
+}
 const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
 (async()=>{
  // Baseline = this fork's last known-good presentation. Upstream's 6b1aada baseline no longer
@@ -60,7 +67,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
  for(const request of requests){
   const e={request,context:{System:{user:{userId:'test-user'},device:{deviceId:'test-device',supportedInterfaces:{'Alexa.Presentation.APL':{}}}},Viewport:{}},session:{attributes:{}}};
   const before=await old.exports.handler(e),after=await current.exports.handler(e);
-  const normalise=x=>JSON.stringify(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x))))).replace(/"startedAt":\d+/g,'"startedAt":0').replace(/"localLevelAt":\[[^\]]*\]/g,'"localLevelAt":[]');
+  const normalise=x=>JSON.stringify(withoutLocalLevelAt(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x)))))).replace(/"startedAt":\d+/g,'"startedAt":0');
   assert.equal(normalise(after),normalise(before),request.type+':'+request.intent?.name);
  }
  // Replay unchanged intents and touch controls. External YouTube now creates a persistent hold,
@@ -98,7 +105,7 @@ const source=fs.readFileSync(path.join(root,'lambda/index.js'),'utf8');
    playbackTargets:{media:'media_player.test',spotify:'Test'},coverCapabilities:[null,{open:true,close:true,position:true,stop:true},null]};
   const results=[];
   for(const ctx of contexts){ctx.callLog.length=0;const reply=await ctx.exports.handler(JSON.parse(JSON.stringify(e)));results.push({reply,calls:ctx.callLog.slice()});}
-  const normalise=x=>JSON.stringify(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x))))).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0').replace(/"localLevelAt":\[[^\]]*\]/g,'"localLevelAt":[]');
+  const normalise=x=>JSON.stringify(withoutLocalLevelAt(withoutColours(withoutWallpaper(withoutClock(withoutArtist(x)))))).replace(/"(?:startedAt|cameraAttemptAt)":\d+/g,'"time":0');
   assert.equal(normalise(results[1]),normalise(results[0]),'Feature parity: '+(request.intent?.name||request.arguments[0]));
  }
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-panel-connection-'));
