@@ -99,6 +99,7 @@ STATE_FIELDS = {
     "current_position", "supported_features", "brightness", "color_temp_kelvin", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin",
     "rgb_color", "current_temperature", "temperature", "hvac_action", "hvac_modes", "min_temp", "max_temp", "temperature_unit",
     "media_title", "media_artist", "media_album_name", "volume_level", "source", "media_content_id",
+    "unit_of_measurement",
 }
 
 
@@ -1106,6 +1107,10 @@ async def async_setup(hass, config):
             vol.Optional("spotify_player"): vol.Any(None, cv.entity_id),
             vol.Optional("spotify_connect_name"): vol.All(str, vol.Length(max=128)),
             vol.Optional("volume_player"): vol.Any(None, cv.entity_id),
+            vol.Optional("stats", default=list): [vol.Schema({
+                vol.Required("entity_id"): cv.entity_id,
+                vol.Required("label"): str,
+            })],
             vol.Required("pages"): [vol.In(PAGE_SLOTS)],
         }),
     })
@@ -1161,7 +1166,7 @@ async def async_setup(hass, config):
             return
         current = layouts.get(sensor)
         if current is None:
-            current = {"controls": [], "scripts": [], "camera": None, "pages": list(PAGE_SLOTS)}
+            current = {"controls": [], "scripts": [], "camera": None, "stats": [], "pages": list(PAGE_SLOTS)}
         quick = [
             {**slot, "lock_permissions": panel_view.quick_lock_permissions(slot)}
             if slot["entity_id"].startswith("lock.") else slot
