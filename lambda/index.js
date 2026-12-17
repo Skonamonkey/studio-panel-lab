@@ -31,7 +31,7 @@ const wallpaperSource='/local/studio-panel-bg.jpg';
 // Vertical space reserved for the wallpaper's logo band, so cards never cover it.
 const logoBand='12vh';
 // Per-display camera audio. Muted unless the layout explicitly enables it.
-const camMuted = state => !(state.layout && state.layout.camera_muted === false);
+const camMuted = state => state.cameraAudioMuted ?? !(state.layout && state.layout.camera_muted === false);
 const clockText=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
 const env = process.env;
 const entity = value => typeof value === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(value) ? value : '';
@@ -544,7 +544,8 @@ function camera(demo, state) {
         onPlay:[setValue('cameraStatus','text',title+' · Live')],
         onTrackFail:[setValue('cameraStatus','text','Reconnecting…'),{...send('cameraFallback',apl('event.errorCode')),delay:2000,sequencer:'cameraFallback'}]},
       row([t(title+' · Connecting…',16,{id:'cameraStatus',grow:1}),
-        button('Close',send('cameraClose'),c.purple,{width:115,height:38})],{position:'absolute',left:12,right:12,bottom:10,alignItems:'center'})
+        button(camMuted(state)?'Unmute':'Mute',send('cameraAudio'),c.purple,{id:'cameraAudio',width:115,height:38,spacing:8}),
+        button('Close',send('cameraClose'),c.purple,{width:115,height:38,spacing:8})],{position:'absolute',left:12,right:12,bottom:10,alignItems:'center'})
     ],{width:'100%',height:'100%'});
   }
   return container([
@@ -1402,6 +1403,14 @@ exports.handler=async envelope=>{
     const commands=updated?state.photoSources.map((url,index)=>setValue('studioPhoto-'+index,'source',url)):[];
     commands.push(setPage(0,'studioPhotos'));
     return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands}]}};
+  }
+  if(args[0]==='cameraAudio'&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
+    state.cameraAudioMuted=!camMuted(state);
+    const track=state.cameraAudioMuted?'none':'foreground';
+    return {version:'1.0',sessionAttributes:{panel:state},response:{directives:[{type:'Alexa.Presentation.APL.ExecuteCommands',token:request.token,commands:[
+      setValue('studioCamera','audioTrack',track),
+      setValue('x16Preview','audioTrack',track),
+      setValue('cameraAudio-label','text',state.cameraAudioMuted?'Unmute':'Mute')]}]}};
   }
   if((args[0]==='wallpaperLoad'||args[0]==='wallpaperFail')&&request.type==='Alexa.Presentation.APL.UserEvent'&&request.token==='studio-panel-lab'){
     console.info('wallpaper',args[0]);
