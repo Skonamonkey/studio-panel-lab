@@ -121,6 +121,8 @@ class CameraRendition:
         self.direct_input = False
         self.playlists = 0
         self.segments = 0
+        self.last_playlist_at = 0
+        self.last_segment_at = 0
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self.shutdown)
 
     async def shutdown(self, _event):
@@ -272,11 +274,28 @@ class CameraRendition:
                 content = await self.hass.async_add_executor_job(path.read_text, "utf-8")
                 self.phase = "playlist served"
                 self.playlists += 1
+                self.last_playlist_at = time.monotonic()
                 return content
             except FileNotFoundError:
                 await asyncio.sleep(0.25)
         self.phase = "encoder timed out before first segment"
         raise web.HTTPGatewayTimeout()
+
+    @property
+    def stalled(self):
+        """Is the player polling the playlist but fetching no segments?
+
+        An Echo Show's HLS player occasionally wedges like this: it keeps requesting the manifest
+        once a second and never pulls another segment, so the picture freezes while the encoder is
+        perfectly healthy and still producing. Nothing server-side can un-wedge it - only a fresh
+        PlayMedia on the device clears it - so this is the signal the panel acts on.
+        """
+        if not self.process or self.process.returncode is not None:
+            return False
+        now = time.monotonic()
+        polling = now - self.last_playlist_at <= 5
+        fetching = now - self.last_segment_at < 12
+        return bool(polling and not fetching and self.playlists > 10)
 
     async def segment(self, filename):
         async with self.lock:
@@ -287,6 +306,7 @@ class CameraRendition:
             try:
                 content = await self.hass.async_add_executor_job(path.read_bytes)
                 self.segments += 1
+                self.last_segment_at = time.monotonic()
                 self.phase = "video segments served"
                 return content
             except FileNotFoundError as exc:
@@ -654,7 +674,8 @@ class PanelView(HomeAssistantView):
                     camera_entity = switcher[camera_index]
             rendition = self.camera_for(camera_entity, rotation, dewarp)
             if name == "status" and rendition:
-                return self.json({"phase": rendition.phase, "playlists": rendition.playlists, "segments": rendition.segments})
+                return self.json({"phase": rendition.phase, "playlists": rendition.playlists,
+                                  "segments": rendition.segments, "stalled": rendition.stalled})
             if name == "x16":
                 prefix = f"cam-{camera_entity.split('.', 1)[1]}~{rotation}~" if layout and camera_entity else ""
                 if prefix and dewarp:

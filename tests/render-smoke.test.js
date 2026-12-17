@@ -30,8 +30,10 @@ function wire(ctx){
  vm.runInContext(`
   Object.assign(config,{owner:'test-user',base:'https://example.org',token:'test-key',bridge:true});
   callLog=[];
+  stallNext=false;
   ha=async(path,data)=>{
     callLog.push({path,data});
+    if(path.startsWith('/api/studio_panel_lab/camera/status'))return {stalled:!!stallNext,phase:'video segments served'};
     if(path.startsWith('/api/display/lab'))return {page:0,layout:${JSON.stringify(LAYOUT)},playback_targets:{media:'media_player.test'}};
     if(path.startsWith('/api/states/sensor.'))return {state:'42',attributes:{unit_of_measurement:'%'}};
     if(path.startsWith('/api/states/climate.'))return {state:'heat',attributes:{current_temperature:19,temperature:25,hvac_modes:['heat','off'],min_temp:5,max_temp:35}};
@@ -82,6 +84,26 @@ function envelope(request,panel){
  assert.ok(camCall,'cameraSelect should request a camera');
  assert.ok(String(camCall.path).includes('cam=1'),'camera request should carry the selected index, got '+camCall.path);
  console.log('  camera switch requests the selected index:', camCall.path);
+
+ // 4. waking from background must force a fresh camera source. The URL expiry is set far in the
+ //    future so the near-expiry renewal path CANNOT fire - a PlayMedia here proves the wake path.
+ const bg=JSON.parse(JSON.stringify(panel));
+ bg.cameraUrl='https://example.org/api/studio_panel_lab/media/cam-one~auto~x16-live.m3u8?expires=9999999999&sig=x';
+ const asleep=await ctx.exports.handler(envelope({type:'Alexa.Presentation.APL.UserEvent',token:'studio-panel-lab',arguments:['artworkTick','background']},bg));
+ const awake=await ctx.exports.handler(envelope({type:'Alexa.Presentation.APL.UserEvent',token:'studio-panel-lab',arguments:['artworkTick','foreground']},
+   JSON.parse(JSON.stringify(asleep.sessionAttributes.panel))));
+ assert.ok(JSON.stringify(awake).includes('PlayMedia'),
+   'waking from background should re-issue camera playback (the stalled-player fix)');
+ console.log('  waking from background re-issues camera playback');
+
+ // 5. a wedged player (polling the playlist, fetching no segments) must be detected and restarted.
+ const wedged=JSON.parse(JSON.stringify(panel));
+ wedged.cameraUrl='https://example.org/api/studio_panel_lab/media/cam-one~auto~x16-live.m3u8?expires=9999999999&sig=x';
+ ctx.stallNext=true;
+ const fixed=await ctx.exports.handler(envelope({type:'Alexa.Presentation.APL.UserEvent',token:'studio-panel-lab',arguments:['artworkTick','foreground']},wedged));
+ assert.ok(JSON.stringify(fixed).includes('PlayMedia'),
+   'a stalled player should trigger a playback restart');
+ console.log('  a stalled player is detected and restarted');
 
  console.log('Passed full-layout render and interaction smoke checks.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

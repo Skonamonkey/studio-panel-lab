@@ -1720,6 +1720,43 @@ exports.handler=async envelope=>{
       const commands=[setValue('lab-clock','text',clockText())];
       commands.push(...await refreshStats(state));
       if(pageOrder(state).includes(0))commands.push(...speakerCommands(state),...quickCommands(state));
+      // A Show whose screen goes to ambient/off pauses its video player; after 35s with no
+      // requests the encoder expires and stops. On waking, the player resumes polling the
+      // playlist against a RESTARTED stream whose sequence has jumped - it then stalls, polling
+      // the playlist forever without fetching a single segment (the frozen-camera symptom). So
+      // when we come back to the foreground, force a fresh source rather than waiting for the
+      // signed URL to near expiry, which can be ~13 minutes away.
+      const wokeFromBackground=visibility==='foreground'&&state.cameraVisibility==='background';
+      state.cameraVisibility=visibility;
+      if(wokeFromBackground&&!demo&&state.cameraUrl){
+        const woke=await getCamera(state).catch(()=>null);
+        if(woke?.video){
+          state.cameraUrl=woke.video;
+          state.cameraPoster=woke.poster||state.cameraPoster;
+          commands.push(setValue('x16PreviewPoster','display','none'),
+            {type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',
+             source:[{url:woke.video}]});
+        }
+      }
+      // A wedged HLS player (polling the playlist, fetching no segments) never recovers on its
+      // own and the panel cannot see the device's player state - but the integration serves both,
+      // so it reports 'stalled' and we restart playback here. Checked on a timer to keep the tick
+      // cheap.
+      if(visibility==='foreground'&&page===0&&state.cameraUrl&&!demo
+         && Date.now()-(state.cameraStallCheckAt||0)>=10000){
+        state.cameraStallCheckAt=Date.now();
+        const health=await ha('/api/studio_panel_lab/camera/status'+(state.deviceQuery||'')).catch(()=>null);
+        if(health?.stalled){
+          const recovered=await getCamera(state).catch(()=>null);
+          if(recovered?.video){
+            state.cameraUrl=recovered.video;
+            state.cameraPoster=recovered.poster||state.cameraPoster;
+            commands.push(setValue('x16PreviewPoster','display','none'),
+              {type:'PlayMedia',componentId:'x16Preview',audioTrack:camMuted(state)?'none':'foreground',
+               source:[{url:recovered.video}]});
+          }
+        }
+      }
       commands.push(...await renewCameraPreview(state,visibility,page));
       if (visibility === 'foreground' && page === 0 && Array.isArray(state.levels)) {
         commands.push(...await refreshLightMeters(state));
