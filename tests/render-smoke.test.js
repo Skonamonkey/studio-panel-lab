@@ -37,6 +37,7 @@ function wire(ctx){
     if(path.startsWith('/api/camera/status'))return {needs_restart:!!stallNext,phase:'video segments served'};
     if(path.startsWith('/api/studio_panel_lab/'))throw new Error('ha() paths must not repeat the studio_panel_lab prefix: '+path);
     if(path.startsWith('/api/display/lab'))return {page:0,layout:(layoutNext||${JSON.stringify(LAYOUT)}),playback_targets:{media:'media_player.test'}};
+    if(path.startsWith('/api/history/stat'))return {points:[10,14,12,20,18,25,22,30]};
     if(path.startsWith('/api/states/sensor.'))return {state:'42',attributes:{unit_of_measurement:'%'}};
     if(path.startsWith('/api/states/climate.'))return {state:'heat',attributes:{current_temperature:19,temperature:25,hvac_modes:['heat','off'],min_temp:5,max_temp:35}};
     if(path.startsWith('/api/states/light.'))return {state:'on',attributes:{brightness:128,rgb_color:[255,120,0],supported_color_modes:['rgb','color_temp'],color_temp_kelvin:3000}};
@@ -62,6 +63,10 @@ function envelope(request,panel){
  assert.equal(doc.type,'APL');
  for(const id of ['lightPower-0','lightPower-1','lightPower-2','climateTarget-2','statValue-0','camSel-0','camSel-1'])
    assert.ok(s.includes(id),'document should contain '+id);
+ // A cold launch arrives with NO prior session state, so the layout is only fetched part-way
+ // through the launch. History has to be loaded there too, otherwise the first stat's sparkline
+ // is absent on the very first render and only appears on a later launch.
+ assert.ok(s.includes('statGraph-0'),'cold launch must load the first stat history and render its sparkline');
  console.log('  launch renders full layout (lights + heater + stats + camera switcher)');
 
  // 2. every interactive event must produce a response rather than throwing

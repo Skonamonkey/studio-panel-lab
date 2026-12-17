@@ -127,7 +127,10 @@ function sparkline(values,colour,id){
 // Pull the first stat's history and keep ~24 points (six hours at ~15-minute resolution).
 async function loadHistory(state){
   const slot=(state.layout?.stats||[])[0];
-  if(!slot?.entity_id||demo||!config.bridge)return false;
+  // NOTE: no `demo` here - it is a local const inside the request handler (and a parameter of the
+  // document builders), so referencing it at this scope throws a ReferenceError that the caller's
+  // .catch() swallows, silently killing the sparkline. `!config.bridge` is the correct guard.
+  if(!slot?.entity_id||!config.bridge)return false;
   // The integration serves this: the skill's key is only valid for the panel's own endpoints, so
   // reading HA's core /api/history/ directly returns 401.
   const sep=(state.deviceQuery||'').includes('?')?'&':'?';
@@ -1947,8 +1950,12 @@ exports.handler=async envelope=>{
         if(display?.page===4||pageOrder(state).includes(display?.page))state.page=display.page;
         else if(state.layout)state.page=pageOrder(state)[0];
       }
-      const [lights,lock,room,media,library,cameraInfo,,spotify,lockCapabilities]=await Promise.all([
-        Promise.all(roomSlots(state).map(slot=>slotLookup(slot.entity_id,state))),lookup(config.lock),lookup(config.room),slotLookup(mediaTarget(state),state),loadLibrary('').then(async saved=>{const upstream=await recentlyPlayed(saved).catch(()=>[]);const existing=state.recent||[];state.recent=[...existing,...upstream.filter(item=>!existing.some(entry=>entry.uri===item.uri))].slice(0,8);return saved;}).catch(()=>[]),config.bridge?getCamera(state).catch(()=>null):null,config.bridge?loadPhotos(state).catch(()=>null):null,config.bridge?lookup(config.spotify).then(async result=>{const found=setSpotifyState(state,result)||await refreshArtwork(state).catch(()=>false);if(found)await ensureTrackArtwork(state);return found;}):null,config.bridge?ha('/api/capabilities/lock').catch(()=>null):null
+      const [lights,lock,room,media,library,cameraInfo,,spotify,lockCapabilities,historyLoaded]=await Promise.all([
+        Promise.all(roomSlots(state).map(slot=>slotLookup(slot.entity_id,state))),lookup(config.lock),lookup(config.room),slotLookup(mediaTarget(state),state),loadLibrary('').then(async saved=>{const upstream=await recentlyPlayed(saved).catch(()=>[]);const existing=state.recent||[];state.recent=[...existing,...upstream.filter(item=>!existing.some(entry=>entry.uri===item.uri))].slice(0,8);return saved;}).catch(()=>[]),config.bridge?getCamera(state).catch(()=>null):null,config.bridge?loadPhotos(state).catch(()=>null):null,config.bridge?lookup(config.spotify).then(async result=>{const found=setSpotifyState(state,result)||await refreshArtwork(state).catch(()=>false);if(found)await ensureTrackArtwork(state);return found;}):null,config.bridge?ha('/api/capabilities/lock').catch(()=>null):null,
+        // The layout is only fetched just above, so loadHistory must run here rather than earlier in
+        // the handler: on a cold launch state.layout does not exist yet, and without this the first
+        // stat's sparkline has no data until the NEXT launch carries the layout in session state.
+        config.bridge?loadHistory(state).catch(()=>false):false
       ]);
       state.connected=Boolean(room);
       console.info('HA Dashboard bridge check',JSON.stringify({
